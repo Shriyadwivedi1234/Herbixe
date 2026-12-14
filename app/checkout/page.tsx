@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation'
 import { loadRazorpayScript } from '@/lib/razorpay'
 import { useRequireAuth } from '@/lib/requireAuth'
 import { supabase } from '@/lib/supabase'
+import { orderTotals } from '@/lib/pricing'
 
 export default function CheckoutPage() {
   const hydrated = useCartHydrated()
@@ -15,9 +16,8 @@ export default function CheckoutPage() {
   const router = useRouter()
 
   const cartItems = hydrated ? items : []
-  const sub     = hydrated ? subtotal() : 0
-  const shipping = sub >= 999 ? 0 : 60
-  const total   = sub + shipping
+  // Display only: the server recalculates prices and totals from the DB.
+  const { shipping, total } = orderTotals(hydrated ? subtotal() : 0)
 
   const [form, setForm] = useState({ name: '', email: '', phone: '', line1: '', line2: '', city: '', state: '', pincode: '' })
   const [loading, setLoading] = useState(false)
@@ -75,10 +75,22 @@ export default function CheckoutPage() {
 
       const r = await fetch('/api/razorpay/create', {
         method: 'POST', headers,
-        body: JSON.stringify({ items, customer: form }),
+        body: JSON.stringify({
+          items: items.map(i => ({ slug: i.product.slug, qty: i.qty })),
+          customer: form,
+        }),
       })
-      const { data, error: apiErr } = await r.json()
-      if (apiErr || !data?.orderId) { setError(apiErr || 'Failed to create order.'); setLoading(false); return }
+      const { data, error: apiErr, unavailable } = await r.json()
+      if (apiErr || !data?.orderId) {
+        const names = Array.isArray(unavailable)
+          ? items.filter(i => unavailable.includes(i.product.slug)).map(i => i.product.name)
+          : []
+        setError(names.length
+          ? `No longer available: ${names.join(', ')}. Please remove from your cart and try again.`
+          : apiErr || 'Failed to create order.')
+        setLoading(false)
+        return
+      }
 
       const rzp = new (window as any).Razorpay({
         key: data.keyId, amount: data.amount, currency: data.currency,

@@ -17,26 +17,87 @@ Update this file after every meaningful implementation change.
 - 2026-12-15: Chose this Next.js project as the codebase going forward.
   The Vite/React version is retired.
 - 2026-12-15: Created the `context/` docs and the root `CLAUDE.md`.
+- 2026-12-15: Connected the Supabase MCP server (read-only, project
+  `aezooajzcetycvzshfoe`) and checked the live DB: tables, RLS policies,
+  security advisors. Findings are under Session Notes.
+- 2026-12-15: Wrote `database/migrations/2026-12-15_harden_functions.sql`
+  (revokes public API access to `handle_new_user()`, sets a fixed
+  `search_path` on the three trigger functions) and updated the matching
+  functions in `database/schema.sql`.
+- 2026-12-15: The user ran the function-hardening migration on the live DB.
+  Verified with the Supabase MCP: all three functions have
+  `search_path=""`, `anon`/`authenticated` can no longer execute
+  `handle_new_user()`, all four triggers are still enabled, and the
+  security advisor shows only the leaked-password warning.
+- 2026-12-15: **Unit 3 done (code):** `/api/signup/welcome` now requires
+  the signed-in user's Bearer token and a confirmed email, and takes the
+  id, email and name from the verified token instead of the request body.
+  It creates the `customers` row only if missing, and sends the welcome
+  email only when it created the row. `AuthProvider` calls it on
+  `SIGNED_IN` instead of right after `signUp`. The name is HTML-escaped in
+  the welcome email. New shared helper `lib/getRequestUser.ts`;
+  `requireAdmin.ts` uses it. Backfill migration written (not yet run).
+  Finding: the old route upserted `role` into `customers`, which has no
+  `role` column, so every insert failed (4 of 5 users had no row) and the
+  "can demote an admin" risk didn't apply to the live DB.
+- 2026-12-15: **Unit 6 done:** `verifySignature` in `lib/razorpay.ts` uses
+  `crypto.timingSafeEqual` and rejects anything that isn't 64 hex
+  characters. Checked against valid, tampered, wrong-order, short, empty
+  and non-hex signatures.
+- 2026-12-15: **Decision:** the DB `products` table is the single source of
+  truth for products and prices. The DB slugs win (`sandalwood-night-oil`,
+  `complete-ritual-kit`). The 4 body products are added to the DB (all
+  product data is demo data). Migration
+  `2026-12-15_add_body_products.sql` written (also widens the live
+  category check, which only allowed hair categories). Not yet run.
+- 2026-12-15: **Unit 1 done (code):** `/api/razorpay/create` takes only
+  `{ items: [{ slug, qty }], customer }`, validates them
+  (`lib/pricing.ts`: integer qty 1–10 per product, max 20 lines,
+  duplicates merged), looks up active products and prices in the DB,
+  rejects unknown/inactive slugs (returns `unavailable`) and qty above
+  stock, and computes totals with the shared `orderTotals()`. Order items
+  now snapshot `product_id` (DB uuid), `slug`, name, price and qty. If the
+  order insert fails it now returns 500 instead of opening payment for an
+  order that wasn't saved. `customer` is reduced to the 8 checkout fields.
+  Checkout sends slug + qty and uses `orderTotals()` for display. Bridge:
+  `lib/products.ts` and the hair quiz use the DB slugs until the pages
+  read from the DB.
+- 2026-12-15: Added hCaptcha to sign in and sign up
+  (`components/ui/HCaptcha.tsx`, no npm dependency). The token goes to
+  Supabase Auth as `captchaToken`, and Supabase checks it. The widget only
+  shows when `NEXT_PUBLIC_HCAPTCHA_SITE_KEY` is set. **To switch it on
+  (user):** (1) add `NEXT_PUBLIC_HCAPTCHA_SITE_KEY` to `.env.local` and
+  Vercel, then deploy; (2) only after that deploy, enable CAPTCHA
+  protection in Supabase (Authentication → Attack Protection → hCaptcha)
+  and paste in the hCaptcha secret. Doing (2) first breaks every sign in
+  and sign up.
 
 ## In Progress
 
-- None yet.
+- **Deploy unit 1.** Order: (1) the user runs
+  `database/migrations/2026-12-15_add_body_products.sql`; (2) deploy the
+  code. If the code goes first, body products can't be bought (checkout
+  says they're unavailable) until the migration runs. Carts saved in
+  browsers before the deploy that hold Sandalwood or the Complete Kit
+  under the old slugs get an "no longer available" message; removing and
+  re-adding the item fixes it.
+- **Deploy units 3 and 6.** Order matters: (1) the user runs
+  `database/migrations/2026-12-15_backfill_customers.sql` in the Supabase
+  SQL Editor; (2) then deploy the code. If the code goes first, existing
+  users get a second welcome email on their next sign-in.
 
 ## Next Up
 
 Security first (live and exploitable):
 
-1. **Server-side pricing in `app/api/razorpay/create/route.ts`.** The
-   total is currently calculated from client-sent `i.product.price`, so
-   someone can pay ₹1. Look up prices on the server by product (DB, then
-   `lib/products.ts`), ignore client prices, and check that qty is a
-   positive integer within limits.
+1. ~~**Server-side pricing in `app/api/razorpay/create/route.ts`.**~~
+   Done (code) 2026-12-15; see Completed and In Progress.
 2. **Lock down `app/api/orders/route.ts`.** `GET ?email=` needs no auth,
    uses the service role and leaks anyone's orders (name, phone,
    address). `POST` inserts any order without auth. GET should require a
    logged-in user and return only their orders. POST should be admin-only
    (`getAdminUserId`) or removed.
-3. **Lock down `app/api/signup/welcome/route.ts`.** No auth means anyone
+3. ~~**Lock down `app/api/signup/welcome/route.ts`.**~~ Done 2026-12-15. No auth means anyone
    can trigger welcome-email spam, and its upsert of `role:'customer'`
    can demote an admin. It also uses `listUsers()`, which only returns the
    first page. Require the caller's Bearer token, use that user's id, and
@@ -49,17 +110,37 @@ Then:
 5. Fix schema drift between `customers` and `profiles`. Pick one table and
    make `schema.sql`, RLS, `requireAdmin.ts`, `requireAuth.ts` and the
    routes match the live DB.
-6. `verifySignature` in `lib/razorpay.ts`: use `crypto.timingSafeEqual`.
+6. ~~`verifySignature` in `lib/razorpay.ts`: use `crypto.timingSafeEqual`.~~
+   Done 2026-12-15.
 
 Later improvements:
 
 - Real product photos (currently `images: []`, emoji only)
-- One source of truth for products (`lib/products.ts` vs DB)
+- **Product pages read from the DB (next step).** Switch the product
+  pages, home sections, hair quiz and `/api/products` from
+  `lib/products.ts` to the `products` table, then delete the static
+  catalogue (it's demo data; the user approved deleting it once it's in
+  Supabase). Keep `CATEGORY_LABELS` in a small non-data module. The cart
+  keeps working because it is keyed by slug at checkout.
 - Guest checkout (checkout currently forces login)
 - SEO: `app/sitemap.ts`, `app/robots.ts`, OG images, Product JSON-LD
 - Performance: turn off the Three.js hero and custom cursor on mobile and
   with `prefers-reduced-motion`
 - `/api/shiprocket/track` has no auth (low risk)
+- Other emails in `lib/email.ts` (order confirmation, shipping, delivery)
+  put customer name and address into HTML without escaping. Use the new
+  `escapeHtml` there too.
+- **Leaked-password protection isn't available** (2026-12-15): Supabase
+  offers it only on Pro plans and up, and the project is on the free plan.
+  Options: set a stronger minimum password length/character rules in the
+  dashboard (free), check passwords against the free Pwned Passwords range
+  API in our own sign-up code, or upgrade to Pro later.
+- **Product ratings may never update.** `refresh_product_rating()` runs as
+  the review author (not `security definer`), and `products` has no UPDATE
+  policy for users, so a customer's review probably updates 0 product
+  rows. On DELETE, `new` is null, so deleting a review doesn't refresh
+  the rating either. Not changed yet; fix with the schema-drift work
+  (unit 5).
 
 ## Open Questions
 
@@ -67,26 +148,30 @@ Later improvements:
   calls `GET /api/orders?email=` without logging in. Once unit 2 is done,
   how should order tracking work? Options: logged-in only, or order id +
   email (or phone) together.
-- **Product id mismatch for unit 1.** Cart items come from
-  `lib/products.ts` (ids `'1'`, `'2'`…), while DB products use UUIDs.
-  Should the server price lookup use `slug`, which both sources share?
-  Which source is authoritative for price?
 - **`useRequireAuth` redirects non-admins to `/`.** Checkout and account
   pages use it too. Can regular customers currently reach checkout on the
   live site? It may need splitting into `useRequireAuth` and
   `useRequireAdmin`.
-- **Which table is live: `customers` or `profiles`?** Check in the
-  Supabase dashboard before unit 5.
+- **Which table is live: `customers` or `profiles`?** Partly answered
+  (2026-12-15, live DB): both exist. `profiles` holds `role`, is filled by
+  the `handle_new_user()` trigger on `auth.users` at sign-up, and is what
+  `requireAdmin.ts` reads. `customers` has a "manage own row" policy. Still
+  to decide in unit 5: keep both (profile details vs roles) or merge.
+  `schema.sql` defines neither `profiles` nor `handle_new_user()` yet.
 - **Is `/api/signup` used?** No frontend caller was found (signup goes
   through `supabase.auth.signUp` + `/api/signup/welcome`). Remove it or
   keep it?
 - **Is `/api/products` used?** No frontend caller was found.
 - **Error/success colors** aren't defined in the design tokens.
-- **No git repository.** The project folder isn't a git repo, so changes
-  can't be diffed or rolled back with git. Initialise git (without
-  committing `.env.local`) before making code changes?
+- ~~No git repository.~~ Resolved: git is set up, with a baseline commit
+  and work on branch `fix/audit-security`.
 
 ## Architecture Decisions
+
+- 2026-12-15: Changes to the live DB go in dated files under
+  `database/migrations/`, which the user runs in the Supabase SQL Editor.
+  `database/schema.sql` is updated in the same change. Why: the Supabase
+  MCP connection is read-only on purpose, so no tool writes to production.
 
 - 2026-12-15: The Next.js project is the only codebase going forward. Why:
   it is the one deployed and has the full commerce, admin and fulfilment
@@ -98,6 +183,16 @@ Later improvements:
 
 ## Session Notes
 
+- 2026-12-15 (Supabase check, live DB via read-only MCP): six tables in
+  `public` (`products`, `customers`, `addresses`, `orders`, `reviews`,
+  `profiles`), all with RLS on. Policies: users can access only their own
+  `customers`/`addresses` rows and read only their own orders; only the
+  service role writes orders; active products and all reviews are public;
+  users read only their own `profiles` row, so they can't change their own
+  role. Advisor warnings: three functions without a fixed `search_path`;
+  `handle_new_user()` executable by `anon`/`authenticated` (migration
+  written); leaked-password protection off (dashboard setting).
+
 - 2026-12-15: Read through the codebase and wrote the context docs. No
   application code changed. The next session starts with unit 1, after
   answering the product-id and git open questions.
@@ -105,5 +200,7 @@ Later improvements:
   `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
   `SUPABASE_SERVICE_ROLE_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`,
   `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `SHIPROCKET_EMAIL`,
-  `SHIPROCKET_PASSWORD`, `NEXT_PUBLIC_APP_URL`. A webhook secret will be
+  `SHIPROCKET_PASSWORD`, `NEXT_PUBLIC_APP_URL`,
+  `NEXT_PUBLIC_HCAPTCHA_SITE_KEY` (public; the hCaptcha secret lives only
+  in the Supabase dashboard). A webhook secret will be
   added in unit 4.

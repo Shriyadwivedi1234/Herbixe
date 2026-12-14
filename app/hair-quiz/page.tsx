@@ -29,7 +29,7 @@ const QUESTIONS: QuizQuestion[] = [
       {
         label: 'Straight & Fine',
         icon: '〰️',
-        scores: { 'hibiscus-shine-paste': 3, 'brahmi-growth-oil': 1, 'sandalwood-serenity-oil': 1 },
+        scores: { 'hibiscus-shine-paste': 3, 'brahmi-growth-oil': 1, 'sandalwood-night-oil': 1 },
       },
       {
         label: 'Wavy & Medium',
@@ -39,12 +39,12 @@ const QUESTIONS: QuizQuestion[] = [
       {
         label: 'Curly & Thick',
         icon: '🌀',
-        scores: { 'bhringraj-power-paste': 3, 'sandalwood-serenity-oil': 2, 'brahmi-growth-oil': 1 },
+        scores: { 'bhringraj-power-paste': 3, 'sandalwood-night-oil': 2, 'brahmi-growth-oil': 1 },
       },
       {
         label: 'Coily & Dense',
         icon: '✨',
-        scores: { 'bhringraj-power-paste': 2, 'sandalwood-serenity-oil': 3, 'brahmi-growth-oil': 2 },
+        scores: { 'bhringraj-power-paste': 2, 'sandalwood-night-oil': 3, 'brahmi-growth-oil': 2 },
       },
     ],
   },
@@ -56,12 +56,12 @@ const QUESTIONS: QuizQuestion[] = [
       {
         label: 'Hair fall & thinning',
         icon: '📉',
-        scores: { 'bhringraj-power-paste': 4, 'brahmi-growth-oil': 3, 'complete-kit': 2 },
+        scores: { 'bhringraj-power-paste': 4, 'brahmi-growth-oil': 3, 'complete-ritual-kit': 2 },
       },
       {
         label: 'Dullness & frizz',
         icon: '💫',
-        scores: { 'hibiscus-shine-paste': 4, 'sandalwood-serenity-oil': 3, 'complete-kit': 1 },
+        scores: { 'hibiscus-shine-paste': 4, 'sandalwood-night-oil': 3, 'complete-ritual-kit': 1 },
       },
       {
         label: 'Dandruff & itchy scalp',
@@ -71,7 +71,7 @@ const QUESTIONS: QuizQuestion[] = [
       {
         label: 'Dryness & damage',
         icon: '🏜️',
-        scores: { 'sandalwood-serenity-oil': 4, 'hibiscus-shine-paste': 2, 'complete-kit': 2 },
+        scores: { 'sandalwood-night-oil': 4, 'hibiscus-shine-paste': 2, 'complete-ritual-kit': 2 },
       },
     ],
   },
@@ -88,17 +88,17 @@ const QUESTIONS: QuizQuestion[] = [
       {
         label: 'Balanced — washes 2-3x/week',
         icon: '⚖️',
-        scores: { 'bhringraj-power-paste': 2, 'brahmi-growth-oil': 2, 'hibiscus-shine-paste': 2, 'complete-kit': 1 },
+        scores: { 'bhringraj-power-paste': 2, 'brahmi-growth-oil': 2, 'hibiscus-shine-paste': 2, 'complete-ritual-kit': 1 },
       },
       {
         label: 'Dry — washes weekly',
         icon: '🌾',
-        scores: { 'sandalwood-serenity-oil': 3, 'bhringraj-power-paste': 2, 'brahmi-growth-oil': 2 },
+        scores: { 'sandalwood-night-oil': 3, 'bhringraj-power-paste': 2, 'brahmi-growth-oil': 2 },
       },
       {
         label: 'Sensitive & reactive',
         icon: '🌸',
-        scores: { 'neem-scalp-detox': 3, 'sandalwood-serenity-oil': 2, 'hibiscus-shine-paste': 2 },
+        scores: { 'neem-scalp-detox': 3, 'sandalwood-night-oil': 2, 'hibiscus-shine-paste': 2 },
       },
     ],
   },
@@ -110,22 +110,22 @@ const QUESTIONS: QuizQuestion[] = [
       {
         label: 'Quick — 10 mins or less',
         icon: '⚡',
-        scores: { 'brahmi-growth-oil': 3, 'sandalwood-serenity-oil': 2, 'hibiscus-shine-paste': 1 },
+        scores: { 'brahmi-growth-oil': 3, 'sandalwood-night-oil': 2, 'hibiscus-shine-paste': 1 },
       },
       {
         label: 'Moderate — 20-30 mins',
         icon: '🕐',
-        scores: { 'bhringraj-power-paste': 2, 'brahmi-growth-oil': 2, 'hibiscus-shine-paste': 2, 'complete-kit': 1 },
+        scores: { 'bhringraj-power-paste': 2, 'brahmi-growth-oil': 2, 'hibiscus-shine-paste': 2, 'complete-ritual-kit': 1 },
       },
       {
         label: 'Dedicated — full ritual',
         icon: '🧘',
-        scores: { 'complete-kit': 4, 'bhringraj-power-paste': 2, 'neem-scalp-detox': 2, 'brahmi-growth-oil': 1 },
+        scores: { 'complete-ritual-kit': 4, 'bhringraj-power-paste': 2, 'neem-scalp-detox': 2, 'brahmi-growth-oil': 1 },
       },
       {
         label: 'I want to start a routine',
         icon: '🌱',
-        scores: { 'complete-kit': 3, 'bhringraj-power-paste': 2, 'brahmi-growth-oil': 2, 'hibiscus-shine-paste': 1 },
+        scores: { 'complete-ritual-kit': 3, 'bhringraj-power-paste': 2, 'brahmi-growth-oil': 2, 'hibiscus-shine-paste': 1 },
       },
     ],
   },
@@ -137,12 +137,12 @@ const QUESTIONS: QuizQuestion[] = [
       {
         label: 'Visible results fast',
         icon: '🎯',
-        scores: { 'bhringraj-power-paste': 3, 'brahmi-growth-oil': 3, 'complete-kit': 1 },
+        scores: { 'bhringraj-power-paste': 3, 'brahmi-growth-oil': 3, 'complete-ritual-kit': 1 },
       },
       {
         label: 'Luxurious self-care',
         icon: '👑',
-        scores: { 'sandalwood-serenity-oil': 4, 'complete-kit': 2, 'hibiscus-shine-paste': 1 },
+        scores: { 'sandalwood-night-oil': 4, 'complete-ritual-kit': 2, 'hibiscus-shine-paste': 1 },
       },
       {
         label: 'All-natural & gentle',
@@ -152,7 +152,7 @@ const QUESTIONS: QuizQuestion[] = [
       {
         label: 'Best value for money',
         icon: '💰',
-        scores: { 'complete-kit': 4, 'bhringraj-power-paste': 2, 'brahmi-growth-oil': 1 },
+        scores: { 'complete-ritual-kit': 4, 'bhringraj-power-paste': 2, 'brahmi-growth-oil': 1 },
       },
     ],
   },

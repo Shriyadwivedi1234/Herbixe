@@ -144,9 +144,19 @@ export async function sendDeliveryConfirmation(order: {
 /**
  * Welcome email — sent on signup
  */
+// Escape user-supplied text before putting it into email HTML.
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 export async function sendWelcomeEmail(email: string, name: string) {
   const html = emailShell('Welcome to Herbixe', `
-    ${heading(`Welcome, ${name} 🌿`)}
+    ${heading(`Welcome, ${escapeHtml(name)} 🌿`)}
     ${body('Thank you for joining the Herbixe family. We craft botanical hair rituals rooted in Ayurvedic wisdom, using wild-harvested herbs and cold-pressed oils.')}
     ${body('Here\'s what to expect:')}
     <ul style="font-size:14px;color:rgba(224,219,201,0.7);line-height:2;padding-left:20px;margin:0 0 16px;">

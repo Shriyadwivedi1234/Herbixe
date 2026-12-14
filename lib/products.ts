@@ -84,7 +84,7 @@ export const PRODUCTS: Product[] = [
   {
     id: '5',
     name: 'Sandalwood Serenity Oil',
-    slug: 'sandalwood-serenity-oil',
+    slug: 'sandalwood-night-oil',
     category: 'herbal-oil',
     price: 899,
     size: '100ml',
@@ -103,7 +103,7 @@ export const PRODUCTS: Product[] = [
   {
     id: '6',
     name: 'Herbixe Complete Kit',
-    slug: 'complete-kit',
+    slug: 'complete-ritual-kit',
     category: 'premium-package',
     price: 1799,
     original_price: 2199,

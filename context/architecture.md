@@ -28,12 +28,20 @@
   - `api/admin/{orders,orders/[id],stats}` — admin only, through
     `getAdminUserId`
   - `api/shiprocket/{create,track}` — fulfilment
-  - `api/signup`, `api/signup/welcome` — account bootstrap and welcome email
+  - `api/signup` — account bootstrap (unused, see progress tracker)
+  - `api/signup/welcome` — signed-in only. Creates the user's `customers`
+    row if missing and sends the welcome email only when it creates it.
+    `AuthProvider` calls it on `SIGNED_IN` (email confirmation is on, so
+    there is no session straight after `signUp`).
   - `api/products` — product list (DB first, then `lib/products.ts`)
 - `lib/` — server and shared helpers: `supabase.ts` (browser client plus
   `supabaseAdmin()`), `razorpay.ts`, `email.ts`, `shiprocket.ts`,
-  `requireAdmin.ts` (server admin check), `requireAuth.ts` (client hook),
-  `products.ts` (static product catalogue).
+  `getRequestUser.ts` (server: Bearer token → verified Supabase user),
+  `requireAdmin.ts` (server admin check, built on `getRequestUser`),
+  `requireAuth.ts` (client hook),
+  `pricing.ts` (shared shipping/total rules and cart validation, used by
+  checkout and `api/razorpay/create`), `products.ts` (static catalogue,
+  being retired).
 - `components/` — UI: `layout/` (Navbar, Footer, site shell), `sections/`
   (landing page), `three/` (3D), `ui/` (cart drawer, product card,
   cursor), `providers/AuthProvider.tsx`.
@@ -42,6 +50,9 @@
 - `database/schema.sql` — schema, RLS policies, triggers and seed. Meant
   to match the live Supabase DB, but it currently doesn't (see Known
   Drift).
+- `database/migrations/` — dated SQL files for changes to the live DB.
+  The user runs them in the Supabase SQL Editor; the MCP connection is
+  read-only.
 
 ## Storage Model
 
@@ -49,9 +60,11 @@
   (status, totals, and `customer` and `items` as jsonb snapshots taken at
   order time), `customers` (id = auth uid, name, phone, role), `addresses`,
   `reviews` (a trigger updates the product rating).
-- **Static code**: `lib/products.ts` holds the catalogue that the product
-  pages use. Its ids are `'1'`, `'2'`…, while DB ids are UUIDs. This needs
-  to become a single source of truth.
+- **Products: the DB is the source of truth** (decided 2026-12-15).
+  Prices are read from `products` on the server at order time; the browser
+  sends only slug + qty. `lib/products.ts` still feeds the product pages
+  until they are switched to the DB, then it is deleted. Its slugs match
+  the DB.
 - **Browser localStorage**: cart items, under `herbixe-cart`.
 - **External**: payment records in Razorpay, shipments in Shiprocket.
 - **Images**: none yet (`images: []`; products show emoji icons).
@@ -60,9 +73,13 @@
 
 ## Auth and Access Model
 
-- Users sign in with Supabase Auth on the client (`AuthProvider`). API
-  routes authenticate by reading `Authorization: Bearer <access token>`
-  and calling `auth.getUser()` with the anon client.
+- Users sign in with Supabase Auth on the client (`AuthProvider`). Sign in
+  and sign up send an hCaptcha token (`captchaToken`), which Supabase Auth
+  checks with the secret set in the Supabase dashboard. The app holds only
+  the public site key. API
+  routes authenticate with `getRequestUser(req)`, which reads
+  `Authorization: Bearer <access token>` and calls `auth.getUser()` with
+  the anon client.
 - Roles live in a `role` column (`customer`, `admin`, `staff`, `support`).
   `getAdminUserId` allows `admin` and `staff`. The client hook
   `useRequireAuth` treats only `admin` as admin.

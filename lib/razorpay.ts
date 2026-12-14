@@ -24,8 +24,13 @@ export function verifySignature({
   const expected  = crypto
     .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET!)
     .update(body)
-    .digest('hex')
-  return expected === razorpay_signature
+    .digest()
+
+  // Constant-time comparison. A valid signature is 64 hex characters;
+  // anything else is rejected before comparing.
+  if (!/^[0-9a-f]{64}$/i.test(razorpay_signature)) return false
+  const received = Buffer.from(razorpay_signature, 'hex')
+  return received.length === expected.length && crypto.timingSafeEqual(received, expected)
 }
 
 // Convert ₹ to paise (Razorpay uses paise)

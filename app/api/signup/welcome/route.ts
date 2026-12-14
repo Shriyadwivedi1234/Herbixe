@@ -1,38 +1,55 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase'
+import { getRequestUser } from '@/lib/getRequestUser'
 import { sendWelcomeEmail } from '@/lib/email'
 
-// POST /api/signup/welcome — insert customer row + send welcome email
-// Called fire-and-forget from client after supabase.auth.signUp()
-export async function POST(req: NextRequest) {
-  try {
-    const { email, name } = await req.json()
-    if (!email || !name) return NextResponse.json({ error: 'Missing fields' }, { status: 400 })
+const MAX_NAME_LENGTH = 80
 
+// POST /api/signup/welcome — create the signed-in user's customers row and,
+// the first time only, send them a welcome email.
+//
+// Called by AuthProvider on SIGNED_IN with the user's access token. The user
+// id, email and name all come from the verified token, never from the body.
+// Safe to call repeatedly: once the customers row exists, it does nothing.
+export async function POST(req: NextRequest) {
+  const user = await getRequestUser(req)
+  if (!user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 })
+  if (!user.email || !user.email_confirmed_at) {
+    return NextResponse.json({ error: 'Email not confirmed' }, { status: 403 })
+  }
+
+  const metaName = user.user_metadata?.full_name
+  const name = typeof metaName === 'string' && metaName.trim()
+    ? metaName.trim().slice(0, MAX_NAME_LENGTH)
+    : null
+
+  try {
     const db = supabaseAdmin()
 
-    // Look up the auth user by email
-    const { data: users } = await db.auth.admin.listUsers()
-    const authUser = users?.users?.find(u => u.email === email)
-    if (!authUser) return NextResponse.json({ ok: true }) // not an error, just skip
+    // Insert only if missing. With ignoreDuplicates the returned rows are
+    // empty when the row already existed, so the email goes out once.
+    const { data: inserted, error } = await db
+      .from('customers')
+      .upsert({ id: user.id, name }, { onConflict: 'id', ignoreDuplicates: true })
+      .select('id')
 
-    // Insert customer row (ignore if already exists)
-    await db.from('profiles').upsert({
-      id: authUser.id,
-      name,
-      role: 'customer',
-    }, { onConflict: 'id' })
-
-    // Send welcome email (non-blocking)
-    try {
-      await sendWelcomeEmail(email, name)
-    } catch (e) {
-      console.error('Welcome email failed:', e)
+    if (error) {
+      console.error('Welcome: customers insert failed:', error.message)
+      return NextResponse.json({ error: 'Could not create customer record' }, { status: 500 })
     }
 
-    return NextResponse.json({ ok: true })
+    const isNewCustomer = (inserted?.length ?? 0) > 0
+    if (isNewCustomer) {
+      try {
+        await sendWelcomeEmail(user.email, name ?? 'there')
+      } catch (e) {
+        console.error('Welcome email failed:', e)
+      }
+    }
+
+    return NextResponse.json({ data: { created: isNewCustomer } })
   } catch (err) {
     console.error('Welcome API error:', err)
-    return NextResponse.json({ ok: true }) // never block signup
+    return NextResponse.json({ error: 'Welcome failed' }, { status: 500 })
   }
 }

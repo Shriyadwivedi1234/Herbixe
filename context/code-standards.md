@@ -4,7 +4,8 @@
 
 - Keep modules small and single-purpose. Shared server logic goes in
   `lib/`, not copied between routes. For example, the Bearer-token check
-  is currently duplicated in several routes and should become one helper.
+  is `getRequestUser()` in `lib/getRequestUser.ts`; routes that still
+  inline it should switch to it when touched.
 - Fix root causes instead of adding workarounds.
 - Don't mix unrelated concerns in one route or component.
 - Remove debug `console.log`s that print user or profile data (for
