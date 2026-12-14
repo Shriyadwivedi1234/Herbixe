@@ -188,12 +188,11 @@ Later improvements:
 
 ## Open Questions
 
-- **Is the production domain's `/reset-password` an allowed redirect
-  URL in Supabase?** Localhost is allowed (verified). If production isn't,
-  Supabase falls back to the Site URL; `AuthProvider` then still redirects
-  to `/reset-password`, but the allow-list entry should exist.
-
-
+- ~~Is the production domain's `/reset-password` an allowed redirect URL?~~
+  Resolved 2026-12-15: Supabase Site URL is `https://y-herbixe.vercel.app/`
+  and the redirect allow-list has the live `/reset-password` and
+  `http://localhost:3000/**`. Verified with `generateLink`: reset links
+  land on `/reset-password` for both live and localhost.
 - **Track-order page depends on the insecure route.** `app/track-order/page.tsx`
   calls `GET /api/orders?email=` without logging in. Once unit 2 is done,
   how should order tracking work? Options: logged-in only, or order id +
