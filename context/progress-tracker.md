@@ -193,10 +193,6 @@ Later improvements:
   Supabase falls back to the Site URL; `AuthProvider` then still redirects
   to `/reset-password`, but the allow-list entry should exist.
 
-- **Does the live login send a captcha token?** hCaptcha is now enforced
-  in Supabase. If the deployed (unknown) code doesn't send `captchaToken`,
-  live logins and sign-ups fail until this branch's hCaptcha work is
-  deployed. Check by logging in on the live site.
 
 - **Track-order page depends on the insecure route.** `app/track-order/page.tsx`
   calls `GET /api/orders?email=` without logging in. Once unit 2 is done,
@@ -218,6 +214,11 @@ Later improvements:
   and work on branch `fix/audit-security`.
 
 ## Architecture Decisions
+
+- 2026-12-15: **No captcha for now.** The user turns off Supabase captcha
+  protection and leaves `NEXT_PUBLIC_HCAPTCHA_SITE_KEY` unset (local and
+  Vercel). The hCaptcha code stays, dormant, so it can be re-enabled.
+  Supabase's built-in auth rate limits remain the only bot protection.
 
 - 2026-12-15: Changes to the live DB go in dated files under
   `database/migrations/`, which the user runs in the Supabase SQL Editor.

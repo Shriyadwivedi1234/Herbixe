@@ -73,10 +73,12 @@
 
 ## Auth and Access Model
 
-- Users sign in with Supabase Auth on the client (`AuthProvider`). Sign in
-  and sign up send an hCaptcha token (`captchaToken`), which Supabase Auth
-  checks with the secret set in the Supabase dashboard. The app holds only
-  the public site key. API
+- Users sign in with Supabase Auth on the client (`AuthProvider`).
+  hCaptcha support is built in but **off** (decided 2026-12-15): the
+  widget in sign in, sign up and forgot password only appears when
+  `NEXT_PUBLIC_HCAPTCHA_SITE_KEY` is set, and Supabase captcha protection
+  is disabled. To turn it on: set the key in `.env.local` and Vercel,
+  deploy, then enable captcha in Supabase (in that order). API
   routes authenticate with `getRequestUser(req)`, which reads
   `Authorization: Bearer <access token>` and calls `auth.getUser()` with
   the anon client.
