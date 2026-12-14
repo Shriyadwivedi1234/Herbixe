@@ -4,8 +4,9 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- Hardening. The site is live on Vercel and has security issues that can
-  be exploited. No code changes made yet.
+- Hardening. Units 1, 3 and 6, DB-backed product pages and the password
+  reset fixes are live (GitHub PR #1, deployed 2026-12-15). Remaining
+  security work: unit 2 (orders route) and unit 4 (Razorpay webhook).
 
 ## Current Goal
 
@@ -100,6 +101,13 @@ Update this file after every meaningful implementation change.
   `profiles`, which demotes an admin who calls it; this branch's rewritten
   route replaces it. `api/signup` (unused) now inserts a `name` column
   into `profiles`, which has none.
+- 2026-12-15: **Deployed.** GitHub PR #1 (`audit/security-fixes`) merged
+  into `main` and deployed to `y-herbixe.vercel.app`. Verified live:
+  product pages come from the DB, `/api/signup/welcome` without a token
+  returns 401, `/api/razorpay/create` rejects a client-priced cart (400),
+  password reset works end to end with the user's own email. Supabase
+  captcha protection turned off. Local branches cleaned up; local `main`
+  tracks `origin/main`.
 - 2026-12-15: **Password reset hardened** (on top of GitHub's pages):
   forgot-password sends an hCaptcha token (Supabase requires one, so the
   live page fails without it) and no longer says whether the account
@@ -124,14 +132,7 @@ Update this file after every meaningful implementation change.
 
 ## In Progress
 
-- **Deploy units 1, 3, 6 and the product-pages switch.** Both migrations
-  they depend on (`add_body_products`, `backfill_customers`) are already
-  run on the live DB (verified 2026-12-15), so the code can be deployed.
-  Carts saved in browsers before the deploy that hold Sandalwood or the
-  Complete Kit under the old slugs get a "no longer available" message;
-  removing and re-adding the item fixes it. Old URLs
-  `/products/sandalwood-serenity-oil` and `/products/complete-kit` stop
-  working.
+- None.
 
 ## Next Up
 
@@ -168,7 +169,9 @@ Later improvements:
   `notFound()`. Minor SEO issue; existed before the DB switch.
 - Guest checkout (checkout currently forces login)
 - SEO: `app/sitemap.ts`, `app/robots.ts`, OG images, Product JSON-LD
-- Performance: turn off the Three.js hero and custom cursor on mobile and
+- Performance (user reports slow loading): the home page is served from
+  cache in ~15 ms, so the slowness is in the browser (Three.js hero,
+  ~307 kB first-load JS, fonts). Turn off the Three.js hero and custom cursor on mobile and
   with `prefers-reduced-motion`
 - `/api/shiprocket/track` has no auth (low risk)
 - Other emails in `lib/email.ts` (order confirmation, shipping, delivery)
@@ -213,6 +216,15 @@ Later improvements:
   and work on branch `fix/audit-security`.
 
 ## Architecture Decisions
+
+- 2026-12-15: **Vercel functions run in Singapore (`sin1`)**, next to the
+  Supabase project (Singapore), set in the Vercel dashboard (no
+  `vercel.json`). Before, functions ran in Washington (`iad1`), so every
+  DB-backed request crossed the Pacific. Measured from India: dynamic
+  pages ~260 ms before, ~100-135 ms after. Moving both to Mumbai
+  (Supabase `ap-south-1` + Vercel `bom1`) is possible later but needs a
+  new Supabase project and a data migration (Supabase can't change
+  region in place).
 
 - 2026-12-15: **No captcha for now.** The user turns off Supabase captcha
   protection and leaves `NEXT_PUBLIC_HCAPTCHA_SITE_KEY` unset (local and
