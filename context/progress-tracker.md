@@ -1,269 +1,322 @@
 # Progress Tracker
 
 Update this file after every meaningful implementation change.
+Read top to bottom: status → watch-outs → what to do next (in order) →
+decisions needed → what's done → reference.
 
-## Current Phase
+_Last updated: 2026-12-15 (end of session 1)._
 
-- Hardening. Units 1, 3 and 6, DB-backed product pages and the password
-  reset fixes are live (GitHub PR #1, deployed 2026-12-15). Remaining
-  security work: unit 2 (orders route) and unit 4 (Razorpay webhook).
+---
 
-## Current Goal
+## 1. Status at a glance
 
-- Fix the three live security issues (units 1–3 below), then make payment
-  status reliable and the schema consistent.
+| | |
+|---|---|
+| Phase | **Hardening** (security fixes on the live store) |
+| Live site | https://y-herbixe.vercel.app (Vercel, deploys from GitHub `main`) |
+| Repo | github.com/Shriyadwivedi1234/Herbixe, branch `main` |
+| Last deploy | GitHub PR #1 `audit/security-fixes`, merged 2026-12-15 |
+| Database | Supabase project `aezooajzcetycvzshfoe` (Singapore), the only DB, i.e. production |
+| Server region | Vercel functions in Singapore (`sin1`), next to the DB |
+| Security units done | 1 (server pricing), 3 (welcome route), 6 (signature check) |
+| Security units left | **2 (orders route, live leak)**, 4 (payment webhook) |
+| Local git | `main` tracks `origin/main`; 2 docs-only commits not pushed yet (`git push`) |
 
-## Completed
+---
 
-- 2026-12-15: Chose this Next.js project as the codebase going forward.
-  The Vite/React version is retired.
-- 2026-12-15: Created the `context/` docs and the root `CLAUDE.md`.
-- 2026-12-15: Connected the Supabase MCP server (read-only, project
-  `aezooajzcetycvzshfoe`) and checked the live DB: tables, RLS policies,
-  security advisors. Findings are under Session Notes.
-- 2026-12-15: Wrote `database/migrations/2026-12-15_harden_functions.sql`
-  (revokes public API access to `handle_new_user()`, sets a fixed
-  `search_path` on the three trigger functions) and updated the matching
-  functions in `database/schema.sql`.
-- 2026-12-15: The user ran the function-hardening migration on the live DB.
-  Verified with the Supabase MCP: all three functions have
-  `search_path=""`, `anon`/`authenticated` can no longer execute
-  `handle_new_user()`, all four triggers are still enabled, and the
-  security advisor shows only the leaked-password warning.
-- 2026-12-15: **Unit 3 done (code):** `/api/signup/welcome` now requires
-  the signed-in user's Bearer token and a confirmed email, and takes the
-  id, email and name from the verified token instead of the request body.
-  It creates the `customers` row only if missing, and sends the welcome
-  email only when it created the row. `AuthProvider` calls it on
-  `SIGNED_IN` instead of right after `signUp`. The name is HTML-escaped in
-  the welcome email. New shared helper `lib/getRequestUser.ts`;
-  `requireAdmin.ts` uses it. Backfill migration written (not yet run).
-  Finding: the old route upserted `role` into `customers`, which has no
-  `role` column, so every insert failed (4 of 5 users had no row) and the
-  "can demote an admin" risk didn't apply to the live DB.
-- 2026-12-15: **Unit 6 done:** `verifySignature` in `lib/razorpay.ts` uses
-  `crypto.timingSafeEqual` and rejects anything that isn't 64 hex
-  characters. Checked against valid, tampered, wrong-order, short, empty
-  and non-hex signatures.
-- 2026-12-15: **Decision:** the DB `products` table is the single source of
-  truth for products and prices. The DB slugs win (`sandalwood-night-oil`,
-  `complete-ritual-kit`). The 4 body products are added to the DB (all
-  product data is demo data). Migration
-  `2026-12-15_add_body_products.sql` written (also widens the live
-  category check, which only allowed hair categories). Not yet run.
-- 2026-12-15: **Unit 1 done (code):** `/api/razorpay/create` takes only
-  `{ items: [{ slug, qty }], customer }`, validates them
-  (`lib/pricing.ts`: integer qty 1–10 per product, max 20 lines,
-  duplicates merged), looks up active products and prices in the DB,
-  rejects unknown/inactive slugs (returns `unavailable`) and qty above
-  stock, and computes totals with the shared `orderTotals()`. Order items
-  now snapshot `product_id` (DB uuid), `slug`, name, price and qty. If the
-  order insert fails it now returns 500 instead of opening payment for an
-  order that wasn't saved. `customer` is reduced to the 8 checkout fields.
-  Checkout sends slug + qty and uses `orderTotals()` for display. Bridge:
-  `lib/products.ts` and the hair quiz use the DB slugs until the pages
-  read from the DB.
-- 2026-12-15: Verified on the live DB: the user ran
-  `2026-12-15_add_body_products.sql` (10 active products, category check
-  widened) and `2026-12-15_backfill_customers.sql` (every auth user has a
-  `customers` row).
-- 2026-12-15: **Product pages read from the DB.** New `lib/catalog.ts`
-  (server only, anon key; RLS allows reading active products) and
-  `lib/categories.ts` (`CATEGORY_LABELS`). The home page, `/products`,
-  `/products/[slug]` (built for every active product at build time, new
-  ones on first visit), the hair quiz (split into a server `page.tsx` and
-  `HairQuizClient.tsx`) and `/api/products` all read from the DB and
-  refresh at most every 5 minutes (`revalidate = 300`). The featured
-  block's price and size now come from the DB. `/api/products` no longer
-  has the static fallback or the `?active=false` option (it exposed
-  inactive products via the service role). `lib/products.ts` deleted.
-  Checked with `next build` (10 product pages from the DB) and
-  `next start` (pages and `/api/products` return DB data).
-- 2026-12-15: **Test accounts.** `npm run test-users` (`scripts/test-users.mjs`)
-  creates or resets `test-customer@herbixe.test` (role customer) and
-  `test-admin@herbixe.test` (role admin) on the project in `.env.local`
-  (currently the live one), with confirmed emails and `customers` rows (so
-  no welcome email). Passwords are generated into `.env.local` only
-  (git-ignored) and never printed; `.env.example` has empty placeholders.
-  `npm run test-users -- --delete` removes them (fails if they have orders
-  or reviews, which don't cascade). Both accounts verified in the DB.
-  A scripted password login was rejected with "no captcha_token", which
-  confirms hCaptcha is enforced by Supabase Auth.
-- 2026-12-15: **Found the live source and rebased onto it.** Production
-  code is on GitHub (`origin` = github.com/Shriyadwivedi1234/Herbixe,
-  `main`). It is the audit baseline plus 23 Sep fixes: forgot/reset
-  password pages, `useRequireAuth` split into `useRequireAuth` (any
-  signed-in user) and `useRequireAdmin` (admin/staff), account sign-out,
-  and `INTERVIEW_ANALYSIS.md`. The two histories had nothing in common, so
-  the audit work was replayed onto `origin/main` as branch
-  `audit/security-fixes` (old branch `fix/audit-security` kept as a
-  backup). GitHub's `api/signup/welcome` upserted `role: 'customer'` into
-  `profiles`, which demotes an admin who calls it; this branch's rewritten
-  route replaces it. `api/signup` (unused) now inserts a `name` column
-  into `profiles`, which has none.
-- 2026-12-15: **Deployed.** GitHub PR #1 (`audit/security-fixes`) merged
-  into `main` and deployed to `y-herbixe.vercel.app`. Verified live:
-  product pages come from the DB, `/api/signup/welcome` without a token
-  returns 401, `/api/razorpay/create` rejects a client-priced cart (400),
-  password reset works end to end with the user's own email. Supabase
-  captcha protection turned off. Local branches cleaned up; local `main`
-  tracks `origin/main`.
-- 2026-12-15: **Password reset hardened** (on top of GitHub's pages):
-  forgot-password sends an hCaptcha token (Supabase requires one, so the
-  live page fails without it) and no longer says whether the account
-  exists; `/reset-password` only accepts sessions that came from a reset
-  link (`passwordRecovery` in `AuthProvider`, from the `PASSWORD_RECOVERY`
-  event), explains expired/used links from the URL hash, and after the
-  update signs out other devices and goes to `/account`. A
-  `PASSWORD_RECOVERY` event on any page redirects to `/reset-password`.
-  Checked with the admin `generateLink` API: Supabase redirects to
-  `http://localhost:3000/reset-password` with `type=recovery`; the
-  recovery session can update the password and sign out other sessions;
-  a reused link returns `otp_expired`.
-- 2026-12-15: Added hCaptcha to sign in and sign up
-  (`components/ui/HCaptcha.tsx`, no npm dependency). The token goes to
-  Supabase Auth as `captchaToken`, and Supabase checks it. The widget only
-  shows when `NEXT_PUBLIC_HCAPTCHA_SITE_KEY` is set. **To switch it on
-  (user):** (1) add `NEXT_PUBLIC_HCAPTCHA_SITE_KEY` to `.env.local` and
-  Vercel, then deploy; (2) only after that deploy, enable CAPTCHA
-  protection in Supabase (Authentication → Attack Protection → hCaptcha)
-  and paste in the hCaptcha secret. Doing (2) first breaks every sign in
-  and sign up.
+## 2. ⚠️ Watch out (read before doing anything)
 
-## In Progress
+1. **Customer order data is still exposed on the live site.**
+   `GET /api/orders?email=<anyone>` returns that person's orders (name,
+   phone, address) with no login. Verified live 2026-12-15 (HTTP 200).
+   `POST /api/orders` also inserts orders without auth. → **Unit 2, first
+   thing next session.** Needs the track-order decision (section 4).
+2. **`.env.local` uses LIVE Razorpay keys** (`rzp_live_…`). Checkout on
+   localhost charges real cards. Before testing payments locally, switch
+   `.env.local` to Razorpay test keys (`rzp_test_…`). Keep live keys
+   only in Vercel.
+3. **Auth emails may not reach real customers.** Supabase's built-in email
+   sender only delivers to the Supabase team's own addresses, a few per
+   hour. Sign-up confirmation and password-reset emails worked for the
+   owner's Gmail, which doesn't prove they work for customers. → Unit 7
+   (custom SMTP via Resend).
+4. **Payment status depends on the customer's browser.** An order is
+   marked `paid` only when the browser calls `/api/razorpay/verify` after
+   paying. If the tab closes, the order stays `pending` although Razorpay
+   took the money. Check Razorpay's dashboard against `orders` until
+   unit 4 is done.
+5. **Test accounts live in the production DB**: `test-customer@herbixe.test`
+   and `test-admin@herbixe.test` (admin role). Passwords only in
+   `.env.local`. Remove before real launch:
+   `npm run test-users -- --delete`.
+6. **No captcha** (decided 2026-12-15). Only Supabase's built-in rate
+   limits protect sign-up, login and password reset from bots. Code is
+   ready if needed again (see section 7).
+7. **All product data is demo data** (names, descriptions, ratings,
+   review counts, stock). Replace with real data in Supabase before launch.
+8. **Red ✗ on GitHub commits ("Supabase Preview")** comes from the
+   Supabase GitHub integration, not Vercel. On the PR #1 merge it failed
+   to connect to the DB (IPv6 timeout on Supabase's side); nothing was
+   applied and the deploy was fine. The repo has no `supabase/` folder and
+   no Supabase branches exist, so it has nothing to do. **Recommended:**
+   switch it off (Supabase → Project Settings → Integrations → GitHub:
+   disconnect, or turn off "Deploy to production" and automatic
+   branching). Otherwise a future `supabase/migrations` folder would
+   auto-apply to the live DB on merge, bypassing the manual-migration rule.
+9. **Never edit a copy of the project outside git.** That is what caused
+   the unrelated-histories problem this session. Always: `git pull` on
+   `main` → new branch → work → push → PR → merge.
 
-- None.
+---
 
-## Next Up
+## 3. Roadmap, in order (urgent → required → improvements)
 
-Security first (live and exploitable):
+Do these top to bottom. Each unit is one branch + one PR. Unit numbers
+are kept stable (1, 3 and 6 are done; see section 5).
 
-1. ~~**Server-side pricing in `app/api/razorpay/create/route.ts`.**~~
-   Done (code) 2026-12-15; see Completed and In Progress.
-2. **Lock down `app/api/orders/route.ts`.** `GET ?email=` needs no auth,
-   uses the service role and leaks anyone's orders (name, phone,
-   address). `POST` inserts any order without auth. GET should require a
-   logged-in user and return only their orders. POST should be admin-only
-   (`getAdminUserId`) or removed.
-3. ~~**Lock down `app/api/signup/welcome/route.ts`.**~~ Done 2026-12-15. No auth means anyone
-   can trigger welcome-email spam, and its upsert of `role:'customer'`
-   can demote an admin. It also uses `listUsers()`, which only returns the
-   first page. Require the caller's Bearer token, use that user's id, and
-   never overwrite an existing role.
+### P0: Urgent (live and exploitable)
 
-Then:
+**Unit 2. Lock down `app/api/orders/route.ts`** ← next
+- `GET`: remove `?email=` lookup by anyone. Depends on the track-order
+  decision (section 4):
+  - Option 1 (logged in only): require `getRequestUser`, return only
+    `orders.user_id = user.id`.
+  - Option 2 (guest tracking): order number + email must both match,
+    return only status/tracking (no address or phone), rate-limit it.
+- `POST`: make admin-only (`getAdminUserId`) or delete it (checkout
+  creates orders through `/api/razorpay/create`, not this route).
+- Update `app/track-order/page.tsx` to match.
+- Check: the live call above must return 401/404, and the customer's
+  own orders must still show on `/account` and track-order.
 
-4. Razorpay webhook (`payment.captured`) that marks orders `paid` and is
-   idempotent.
-5. Fix schema drift between `customers` and `profiles`. Pick one table and
-   make `schema.sql`, RLS, `requireAdmin.ts`, `requireAuth.ts` and the
-   routes match the live DB.
-6. ~~`verifySignature` in `lib/razorpay.ts`: use `crypto.timingSafeEqual`.~~
-   Done 2026-12-15.
+### P1: Required (correct payments, reliable data, working emails)
 
-Later improvements:
+**Unit 4. Razorpay webhook + idempotent payment handling**
+- New route for `payment.captured` (and `payment.failed`), signature
+  checked on the raw body with a new `RAZORPAY_WEBHOOK_SECRET`
+  (Vercel + `.env.local`), configured in the Razorpay dashboard.
+- Mark the order `paid` only once; the order-confirmation email goes
+  out only on that transition. Today `/api/razorpay/verify` resends the
+  email every time it's called with a valid signature.
+- Decrement `products.stock` atomically on payment
+  (`update … set stock = stock - qty where stock >= qty`).
+- Keep `/api/razorpay/verify` for the instant redirect, but make it
+  idempotent too.
 
-- Real product photos (currently `images: []`, emoji only)
-- Unknown product URLs show the Not Found page but with HTTP 200 (a
-  "soft 404"), because `app/loading.tsx` starts streaming before
-  `notFound()`. Minor SEO issue; existed before the DB switch.
-- Guest checkout (checkout currently forces login)
-- SEO: `app/sitemap.ts`, `app/robots.ts`, OG images, Product JSON-LD
-- Performance (user reports slow loading): the home page is served from
-  cache in ~15 ms, so the slowness is in the browser (Three.js hero,
-  ~307 kB first-load JS, fonts). Turn off the Three.js hero and custom cursor on mobile and
-  with `prefers-reduced-motion`
-- `/api/shiprocket/track` has no auth (low risk)
-- Other emails in `lib/email.ts` (order confirmation, shipping, delivery)
-  put customer name and address into HTML without escaping. Use the new
-  `escapeHtml` there too.
-- **Leaked-password protection isn't available** (2026-12-15): Supabase
-  offers it only on Pro plans and up, and the project is on the free plan.
-  Options: set a stronger minimum password length/character rules in the
-  dashboard (free), check passwords against the free Pwned Passwords range
-  API in our own sign-up code, or upgrade to Pro later.
-- **Product ratings may never update.** `refresh_product_rating()` runs as
-  the review author (not `security definer`), and `products` has no UPDATE
-  policy for users, so a customer's review probably updates 0 product
-  rows. On DELETE, `new` is null, so deleting a review doesn't refresh
-  the rating either. Not changed yet; fix with the schema-drift work
-  (unit 5).
+**Unit 7. Custom SMTP for auth emails (mostly dashboard work)**
+- Resend → SMTP credentials; Supabase → Authentication → Emails → SMTP
+  settings (`smtp.resend.com`, port 465, user `resend`, verified sender).
+- Optionally brand the email templates (confirm sign-up, reset password).
+- Check: sign up with a non-team email address, receive and confirm.
 
-## Open Questions
+**Unit 5. Schema clean-up: `customers` vs `profiles`, `schema.sql` drift**
+- Decide: keep `profiles` (role, written by the `handle_new_user`
+  trigger) + `customers` (name, phone) or merge them (section 4).
+- Make `database/schema.sql` match the live DB: add `profiles`,
+  `handle_new_user()` + trigger; `low_stock_threshold` exists only in
+  `schema.sql`; `customers.role` exists only in `schema.sql`.
+- Fix product ratings: `refresh_product_rating()` runs as the reviewer,
+  and RLS blocks the `products` update, so ratings never change; on
+  DELETE `new` is null. Make it `security definer` with a fixed
+  `search_path`, and use `coalesce(new.product_id, old.product_id)`.
+- `orders.user_id` and `reviews.user_id` FKs don't cascade (blocks
+  deleting a user who has orders). Decide: keep (recommended for order
+  history, use `on delete set null`) or cascade.
+- Everything as a dated migration in `database/migrations/`, run by the
+  user in the SQL editor.
 
-- ~~Is the production domain's `/reset-password` an allowed redirect URL?~~
-  Resolved 2026-12-15: Supabase Site URL is `https://y-herbixe.vercel.app/`
-  and the redirect allow-list has the live `/reset-password` and
-  `http://localhost:3000/**`. Verified with `generateLink`: reset links
-  land on `/reset-password` for both live and localhost.
-- **Track-order page depends on the insecure route.** `app/track-order/page.tsx`
-  calls `GET /api/orders?email=` without logging in. Once unit 2 is done,
-  how should order tracking work? Options: logged-in only, or order id +
-  email (or phone) together.
-- ~~`useRequireAuth` redirects non-admins to `/`.~~ Resolved on GitHub `main` (23 Sep): admin pages use `useRequireAdmin`; `useRequireAuth` only requires sign-in.
-- **Which table is live: `customers` or `profiles`?** Partly answered
-  (2026-12-15, live DB): both exist. `profiles` holds `role`, is filled by
-  the `handle_new_user()` trigger on `auth.users` at sign-up, and is what
-  `requireAdmin.ts` reads. `customers` has a "manage own row" policy. Still
-  to decide in unit 5: keep both (profile details vs roles) or merge.
-  `schema.sql` defines neither `profiles` nor `handle_new_user()` yet.
-- **Is `/api/signup` used?** No frontend caller was found (signup goes
-  through `supabase.auth.signUp` + `/api/signup/welcome`). Remove it or
-  keep it?
-- **Is `/api/products` used?** No frontend caller was found.
-- **Error/success colors** aren't defined in the design tokens.
-- ~~No git repository.~~ Resolved: git is set up, with a baseline commit
-  and work on branch `fix/audit-security`.
+### P2: Hardening and clean-up (small, do when touching the area)
 
-## Architecture Decisions
+- **Escape HTML in all emails.** `lib/email.ts` order confirmation,
+  shipping and delivery emails put customer name and address into HTML
+  unescaped. `escapeHtml` already exists in that file.
+- **`/api/shiprocket/track`** has no auth and returns 500 on bad input;
+  validate the AWB and return 400/404. Low risk (tracking data only).
+- **Use `getRequestUser` everywhere.** `api/account` and
+  `api/account/addresses` still inline the Bearer check.
+- **Build-log noise.** Add `export const dynamic = 'force-dynamic'` to
+  API routes that read headers or search params (`admin/*`,
+  `shiprocket/track`) so `next build` stops printing "Dynamic server
+  usage" errors. Harmless today.
+- **Duplicate `CartItem` type** in `types/index.ts` and
+  `store/cartStore.ts`. Keep one.
+- **Soft 404.** Unknown product URLs show "Not Found" with HTTP 200,
+  because `app/loading.tsx` streams first. Minor SEO issue.
+- **Password strength** (free plan has no leaked-password check): set
+  minimum length 10–12 + letters and digits in Supabase → Auth → Password
+  settings, or check passwords against the free Pwned Passwords API in
+  sign-up.
+- **Error/success colours** aren't in the design tokens (`ui-context.md`).
+
+### P3: Improvements (after P0–P2)
+
+- **Front-end performance** (user reports slow loading). Pages are served
+  in ~15 ms (home) and ~100–135 ms (data pages) since the region fix, so
+  the remaining slowness is in the browser: Three.js hero, custom cursor,
+  ~307 kB first-load JS, web fonts. Turn off the 3D hero and cursor on
+  mobile and with `prefers-reduced-motion`, lazy-load below-the-fold
+  sections, check fonts with `next/font`, measure with Lighthouse.
+- **Real product photos** (`images: []`, emoji icons today) and real
+  product data in Supabase.
+- **Guest checkout** (checkout requires login today).
+- **SEO**: `app/sitemap.ts`, `app/robots.ts`, OG images, Product JSON-LD.
+- **Move to Mumbai** (optional, ~30–50 ms more for Indian users): new
+  Supabase project in `ap-south-1`, dump/restore roles, schema, data and
+  auth users, redo dashboard settings (URL config, SMTP, templates), swap
+  keys in `.env.local`, Vercel and `.mcp.json`, set the Vercel region to
+  `bom1`. Users must log in again. Plan a quiet time; keep the old project
+  a week.
+- **`INTERVIEW_ANALYSIS.md`** is personal notes and partly outdated after
+  the audit. Update it or move it out of the repo.
+
+---
+
+## 4. Decisions needed from the owner
+
+1. **Track-order (blocks unit 2):** logged-in customers only, or order
+   number + email for guests?
+2. **`customers` vs `profiles` (unit 5):** keep both or merge into one?
+3. **`/api/orders` POST (unit 2):** delete it, or keep it admin-only?
+4. **`/api/products`:** no page uses it any more (pages read the DB
+   directly). Keep it as a public read-only API, or delete it?
+5. **User deletion vs order history (unit 5):** when a user is deleted,
+   keep their orders (`user_id` set to null) or delete them?
+
+---
+
+## 5. Completed
+
+### Session 1: 2026-12-15 (security audit, first fixes, deploy)
+
+**Setup and discovery**
+- Chose the Next.js project as the only codebase (Vite version retired).
+  Wrote `CLAUDE.md` and the `context/` docs.
+- Connected the Supabase MCP server (**read-only**) and audited the live
+  DB: 6 tables, all with RLS; policies reviewed; security advisor run.
+- Found the live source on GitHub (`main`, with 23 Sep fixes: forgot/reset
+  password, `useRequireAuth` / `useRequireAdmin` split, account sign-out).
+  The local folder had no shared git history with it, so the audit work
+  was replayed onto `origin/main`, merged as PR #1, and the old local
+  branches were deleted. Local `main` now tracks GitHub.
+
+**Database (migrations in `database/migrations/`, all run on live)**
+- `2026-12-15_harden_functions.sql`: `handle_new_user()` no longer
+  callable through the public API; fixed `search_path` on the three
+  trigger functions. Security advisor: only "leaked password protection"
+  left (Pro plan only, not available on free).
+- `2026-12-15_backfill_customers.sql`: every user has a `customers` row.
+- `2026-12-15_add_body_products.sql`: 4 body products added (10 active),
+  category check widened.
+
+**Security units**
+- **Unit 1, server-side pricing.** `/api/razorpay/create` accepts only
+  `{ slug, qty }` per item, validates the cart (`lib/pricing.ts`: whole
+  qty 1–10, max 20 lines), reads prices and stock from the DB, rejects
+  unknown/inactive items and qty above stock, and computes totals with
+  the shared `orderTotals()`. No payment form if the order can't be
+  saved. Verified live: a client-priced cart is rejected (400).
+- **Unit 3, welcome route.** `/api/signup/welcome` needs the user's token
+  and a confirmed email, takes id/email/name from the token, creates the
+  `customers` row once and sends the welcome email once (name
+  HTML-escaped). Called on first sign-in. Replaced GitHub's version, which
+  reset `profiles.role` to `customer` (demoted admins). Verified live:
+  401 without a token.
+- **Unit 6, Razorpay signature check** uses `crypto.timingSafeEqual`.
+
+**Products**
+- **The DB is the single source of truth** for products and prices.
+  `lib/catalog.ts` feeds the home page, `/products`, product pages, the
+  hair quiz and `/api/products` (refresh every 5 minutes).
+  `lib/products.ts` deleted. DB slugs kept (`sandalwood-night-oil`,
+  `complete-ritual-kit`).
+
+**Auth**
+- Password reset (built on GitHub's pages): `/reset-password` works only
+  from a reset-email link, explains expired/used links, signs out other
+  devices after the change, and goes to `/account`. Forgot-password
+  wording no longer reveals whether an account exists. Verified end to
+  end on live with the owner's email.
+- hCaptcha support added, then **turned off** by decision (code dormant).
+- Test accounts: `npm run test-users` (see section 7).
+
+**Infrastructure and settings**
+- Supabase Auth URL configuration: Site URL `https://y-herbixe.vercel.app/`;
+  redirect URLs: live `/reset-password` and `http://localhost:3000/**`.
+- Vercel function region moved from Washington (`iad1`) to Singapore
+  (`sin1`): data pages ~260 ms → ~100–135 ms (measured from India).
+- Removed unused files: `components/sections/ProcessSection.tsx`,
+  `components/sections/TestimonialsSection.tsx` (re-exports nothing
+  used), `app/api/signup/route.ts` (no caller, broken),
+  `database/inspect.sql`.
+
+---
+
+## 6. Architecture decisions
 
 - 2026-12-15: **Vercel functions run in Singapore (`sin1`)**, next to the
-  Supabase project (Singapore), set in the Vercel dashboard (no
-  `vercel.json`). Before, functions ran in Washington (`iad1`), so every
-  DB-backed request crossed the Pacific. Measured from India: dynamic
-  pages ~260 ms before, ~100-135 ms after. Moving both to Mumbai
-  (Supabase `ap-south-1` + Vercel `bom1`) is possible later but needs a
-  new Supabase project and a data migration (Supabase can't change
-  region in place).
-
-- 2026-12-15: **No captcha for now.** The user turns off Supabase captcha
-  protection and leaves `NEXT_PUBLIC_HCAPTCHA_SITE_KEY` unset (local and
-  Vercel). The hCaptcha code stays, dormant, so it can be re-enabled.
-  Supabase's built-in auth rate limits remain the only bot protection.
-
-- 2026-12-15: Changes to the live DB go in dated files under
-  `database/migrations/`, which the user runs in the Supabase SQL Editor.
-  `database/schema.sql` is updated in the same change. Why: the Supabase
-  MCP connection is read-only on purpose, so no tool writes to production.
-
-- 2026-12-15: The Next.js project is the only codebase going forward. Why:
-  it is the one deployed and has the full commerce, admin and fulfilment
-  flow.
-- Prices are whole rupees in the DB and converted to paise only for
+  Supabase project, set in the Vercel dashboard (no `vercel.json`). A
+  Mumbai move needs a new Supabase project (no in-place region change).
+- 2026-12-15: **No captcha for now.** Supabase captcha protection off,
+  `NEXT_PUBLIC_HCAPTCHA_SITE_KEY` unset locally and on Vercel; the
+  hCaptcha code stays dormant.
+- 2026-12-15: **DB is the source of truth for products and prices.** The
+  browser sends only slug + qty; the server prices every order.
+- 2026-12-15: **Live DB changes go in dated files under
+  `database/migrations/`**, run by the owner in the Supabase SQL editor;
+  `database/schema.sql` is updated in the same change. The Supabase MCP
+  connection stays read-only, so no tool writes to production.
+- 2026-12-15: **Git flow:** GitHub `main` = what's live. Work on a branch,
+  open a PR, merge (Vercel deploys on merge).
+- 2026-12-15: The Next.js project is the only codebase. It is the one
+  deployed and has the full commerce, admin and fulfilment flow.
+- Prices are whole rupees in the DB, converted to paise only for
   Razorpay. (Existing convention.)
-- Orders store `customer` and `items` as jsonb snapshots so history stays
-  correct when products or profiles change. (Existing convention.)
+- Orders store `customer` and `items` as jsonb snapshots, so history
+  stays correct when products or profiles change. (Existing convention.)
 
-## Session Notes
+---
 
-- 2026-12-15 (Supabase check, live DB via read-only MCP): six tables in
-  `public` (`products`, `customers`, `addresses`, `orders`, `reviews`,
-  `profiles`), all with RLS on. Policies: users can access only their own
-  `customers`/`addresses` rows and read only their own orders; only the
-  service role writes orders; active products and all reviews are public;
-  users read only their own `profiles` row, so they can't change their own
-  role. Advisor warnings: three functions without a fixed `search_path`;
-  `handle_new_user()` executable by `anon`/`authenticated` (migration
-  written); leaked-password protection off (dashboard setting).
+## 7. Reference
 
-- 2026-12-15: Read through the codebase and wrote the context docs. No
-  application code changed. The next session starts with unit 1, after
-  answering the product-id and git open questions.
-- Env vars needed (values in `.env.local`, never print them):
-  `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
-  `SUPABASE_SERVICE_ROLE_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`,
-  `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `SHIPROCKET_EMAIL`,
-  `SHIPROCKET_PASSWORD`, `NEXT_PUBLIC_APP_URL`,
-  `NEXT_PUBLIC_HCAPTCHA_SITE_KEY` (public; the hCaptcha secret lives only
-  in the Supabase dashboard). A webhook secret will be
-  added in unit 4.
+**Live configuration (set 2026-12-15)**
+- Supabase: Site URL `https://y-herbixe.vercel.app/`; redirect URLs
+  `https://y-herbixe.vercel.app/reset-password`, `http://localhost:3000/**`;
+  captcha protection off; email confirmation on; free plan.
+- Vercel: function region Singapore (`sin1`); deploys from GitHub `main`.
+
+**Test accounts**
+- `npm run test-users` creates or resets `test-customer@herbixe.test`
+  (customer) and `test-admin@herbixe.test` (admin) with passwords from
+  `.env.local` (`TEST_CUSTOMER_PASSWORD`, `TEST_ADMIN_PASSWORD`).
+  `npm run test-users -- --delete` removes them (fails if they have
+  orders or reviews). `.test` addresses can't receive email.
+
+**Re-enabling captcha (if needed)**
+1. Set `NEXT_PUBLIC_HCAPTCHA_SITE_KEY` in `.env.local` and Vercel, deploy.
+2. Only then enable captcha in Supabase → Authentication → Attack
+   Protection, with the hCaptcha secret. Doing 2 before 1 breaks all
+   logins.
+
+**Environment variables** (values in `.env.local` / Vercel; never print
+them): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+`SUPABASE_SERVICE_ROLE_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`,
+`RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `SHIPROCKET_EMAIL`,
+`SHIPROCKET_PASSWORD`, `NEXT_PUBLIC_APP_URL`,
+`NEXT_PUBLIC_HCAPTCHA_SITE_KEY` (unset), `TEST_*` (local only).
+Unit 4 adds `RAZORPAY_WEBHOOK_SECRET`.
+
+**Live DB snapshot (2026-12-15)**
+- Tables in `public`: `products` (10 active), `customers`, `addresses`,
+  `orders` (5), `reviews`, `profiles` (roles: 1 admin + test admin,
+  customers). All have RLS.
+- Policies: users access only their own `customers`/`addresses` rows and
+  read only their own orders; only the service role writes orders; active
+  products and all reviews are public; users read only their own
+  `profiles` row (can't change their role).
+- Note: `.env.local` holds a `# comment` after a key on the same line.
+  Next.js ignores it, but simple parsers don't; scripts use
+  `util.parseEnv`.
+
+**Starting the next session**
+1. `git pull` on `main`, then `git switch -c fix/orders-route`.
+2. Answer decision 1 (track-order), then do unit 2.
