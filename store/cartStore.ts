@@ -11,7 +11,7 @@ export function useCartHydrated() {
   return hydrated
 }
 
-// Matches PRODUCTS shape from lib/products.ts
+// Matches the Product shape from lib/catalog.ts (DB products)
 export interface CartProduct {
   id: string
   name: string

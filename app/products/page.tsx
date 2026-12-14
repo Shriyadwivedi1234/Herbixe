@@ -1,5 +1,6 @@
 import { Metadata } from 'next'
-import { filterByCategory, CATEGORY_LABELS } from '@/lib/products'
+import { getActiveProducts } from '@/lib/catalog'
+import { CATEGORY_LABELS } from '@/lib/categories'
 import ProductCard from '@/components/ui/ProductCard'
 
 export const metadata: Metadata = {
@@ -7,15 +8,18 @@ export const metadata: Metadata = {
   description: 'Browse Herbixe\'s complete range of botanical hair pastes, herbal oils, and premium ritual kits.',
 }
 
+export const revalidate = 300 // CATALOG_REVALIDATE_SECONDS (must be a literal)
+
 const CATEGORIES = Object.entries(CATEGORY_LABELS).map(([key, label]) => ({ key, label }))
 
-export default function ProductsPage({
+export default async function ProductsPage({
   searchParams,
 }: {
   searchParams: { category?: string }
 }) {
   const active   = searchParams.category || 'all'
-  const filtered = filterByCategory(active)
+  const products = await getActiveProducts()
+  const filtered = active === 'all' ? products : products.filter(p => p.category === active)
 
   return (
     <main className="page-main">

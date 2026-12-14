@@ -33,15 +33,15 @@
     row if missing and sends the welcome email only when it creates it.
     `AuthProvider` calls it on `SIGNED_IN` (email confirmation is on, so
     there is no session straight after `signUp`).
-  - `api/products` — product list (DB first, then `lib/products.ts`)
+  - `api/products` — active products from the DB (via `lib/catalog.ts`)
 - `lib/` — server and shared helpers: `supabase.ts` (browser client plus
   `supabaseAdmin()`), `razorpay.ts`, `email.ts`, `shiprocket.ts`,
   `getRequestUser.ts` (server: Bearer token → verified Supabase user),
   `requireAdmin.ts` (server admin check, built on `getRequestUser`),
   `requireAuth.ts` (client hook),
   `pricing.ts` (shared shipping/total rules and cart validation, used by
-  checkout and `api/razorpay/create`), `products.ts` (static catalogue,
-  being retired).
+  checkout and `api/razorpay/create`), `catalog.ts` (server-only product
+  reads from the DB), `categories.ts` (category labels).
 - `components/` — UI: `layout/` (Navbar, Footer, site shell), `sections/`
   (landing page), `three/` (3D), `ui/` (cart drawer, product card,
   cursor), `providers/AuthProvider.tsx`.
@@ -62,9 +62,9 @@
   `reviews` (a trigger updates the product rating).
 - **Products: the DB is the source of truth** (decided 2026-12-15).
   Prices are read from `products` on the server at order time; the browser
-  sends only slug + qty. `lib/products.ts` still feeds the product pages
-  until they are switched to the DB, then it is deleted. Its slugs match
-  the DB.
+  sends only slug + qty. Pages read products through `lib/catalog.ts`
+  and refresh at most every 5 minutes, so price and content changes in
+  Supabase go live without a deploy. There is no static catalogue.
 - **Browser localStorage**: cart items, under `herbixe-cart`.
 - **External**: payment records in Razorpay, shipments in Shiprocket.
 - **Images**: none yet (`images: []`; products show emoji icons).

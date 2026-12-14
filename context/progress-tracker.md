@@ -62,6 +62,22 @@ Update this file after every meaningful implementation change.
   Checkout sends slug + qty and uses `orderTotals()` for display. Bridge:
   `lib/products.ts` and the hair quiz use the DB slugs until the pages
   read from the DB.
+- 2026-12-15: Verified on the live DB: the user ran
+  `2026-12-15_add_body_products.sql` (10 active products, category check
+  widened) and `2026-12-15_backfill_customers.sql` (every auth user has a
+  `customers` row).
+- 2026-12-15: **Product pages read from the DB.** New `lib/catalog.ts`
+  (server only, anon key; RLS allows reading active products) and
+  `lib/categories.ts` (`CATEGORY_LABELS`). The home page, `/products`,
+  `/products/[slug]` (built for every active product at build time, new
+  ones on first visit), the hair quiz (split into a server `page.tsx` and
+  `HairQuizClient.tsx`) and `/api/products` all read from the DB and
+  refresh at most every 5 minutes (`revalidate = 300`). The featured
+  block's price and size now come from the DB. `/api/products` no longer
+  has the static fallback or the `?active=false` option (it exposed
+  inactive products via the service role). `lib/products.ts` deleted.
+  Checked with `next build` (10 product pages from the DB) and
+  `next start` (pages and `/api/products` return DB data).
 - 2026-12-15: Added hCaptcha to sign in and sign up
   (`components/ui/HCaptcha.tsx`, no npm dependency). The token goes to
   Supabase Auth as `captchaToken`, and Supabase checks it. The widget only
@@ -74,17 +90,14 @@ Update this file after every meaningful implementation change.
 
 ## In Progress
 
-- **Deploy unit 1.** Order: (1) the user runs
-  `database/migrations/2026-12-15_add_body_products.sql`; (2) deploy the
-  code. If the code goes first, body products can't be bought (checkout
-  says they're unavailable) until the migration runs. Carts saved in
-  browsers before the deploy that hold Sandalwood or the Complete Kit
-  under the old slugs get an "no longer available" message; removing and
-  re-adding the item fixes it.
-- **Deploy units 3 and 6.** Order matters: (1) the user runs
-  `database/migrations/2026-12-15_backfill_customers.sql` in the Supabase
-  SQL Editor; (2) then deploy the code. If the code goes first, existing
-  users get a second welcome email on their next sign-in.
+- **Deploy units 1, 3, 6 and the product-pages switch.** Both migrations
+  they depend on (`add_body_products`, `backfill_customers`) are already
+  run on the live DB (verified 2026-12-15), so the code can be deployed.
+  Carts saved in browsers before the deploy that hold Sandalwood or the
+  Complete Kit under the old slugs get a "no longer available" message;
+  removing and re-adding the item fixes it. Old URLs
+  `/products/sandalwood-serenity-oil` and `/products/complete-kit` stop
+  working.
 
 ## Next Up
 
@@ -116,12 +129,9 @@ Then:
 Later improvements:
 
 - Real product photos (currently `images: []`, emoji only)
-- **Product pages read from the DB (next step).** Switch the product
-  pages, home sections, hair quiz and `/api/products` from
-  `lib/products.ts` to the `products` table, then delete the static
-  catalogue (it's demo data; the user approved deleting it once it's in
-  Supabase). Keep `CATEGORY_LABELS` in a small non-data module. The cart
-  keeps working because it is keyed by slug at checkout.
+- Unknown product URLs show the Not Found page but with HTTP 200 (a
+  "soft 404"), because `app/loading.tsx` starts streaming before
+  `notFound()`. Minor SEO issue; existed before the DB switch.
 - Guest checkout (checkout currently forces login)
 - SEO: `app/sitemap.ts`, `app/robots.ts`, OG images, Product JSON-LD
 - Performance: turn off the Three.js hero and custom cursor on mobile and

@@ -81,7 +81,7 @@ older Vite/React version is retired and must not be used as a reference.
 - Fixing live security issues in the payment, order and signup routes
 - A Razorpay webhook so payment status is reliable
 - Making the database schema consistent (`customers` vs `profiles`)
-- Product photos, a single source of truth for products, SEO
+- Product photos, SEO
   (sitemap, robots, OG images, Product JSON-LD), mobile and reduced-motion
   performance
 

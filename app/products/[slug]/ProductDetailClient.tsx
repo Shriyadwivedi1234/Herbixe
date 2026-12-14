@@ -3,15 +3,10 @@
 import Link from 'next/link'
 import { Product } from '@/types'
 import { useCartStore } from '@/store/cartStore'
-import { PRODUCTS } from '@/lib/products'
 import ProductCard from '@/components/ui/ProductCard'
 
-export default function ProductDetailClient({ product }: { product: Product }) {
+export default function ProductDetailClient({ product, related }: { product: Product; related: Product[] }) {
   const { addItem } = useCartStore()
-
-  const related = PRODUCTS
-    .filter(p => p.id !== product.id && p.category === product.category)
-    .slice(0, 3)
 
   return (
     <main className="page-main">

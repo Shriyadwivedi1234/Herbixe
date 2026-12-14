@@ -27,9 +27,11 @@
 - Add `'use client'` only where browser interactivity, hooks or Zustand
   need it.
 - Route handlers do one job each and return `NextResponse.json`.
-- Product detail pages are statically generated from `lib/products.ts`
-  through `[slug]/page.tsx`, with a client component
-  (`ProductDetailClient.tsx`).
+- Product data comes from the DB through `lib/catalog.ts` in server
+  components only. Pages that use it set `export const revalidate = 300`
+  and pass products to client components as props. Product detail pages
+  are pre-built through `[slug]/page.tsx` (`generateStaticParams`), with a
+  client component (`ProductDetailClient.tsx`).
 
 ## Styling
 
