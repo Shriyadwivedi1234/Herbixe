@@ -96,12 +96,15 @@ create table if not exists reviews (
 
 -- ─── TRIGGERS — auto-update updated_at ───────────────────────────────────────
 create or replace function update_updated_at()
-returns trigger as $$
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
 begin
   new.updated_at = now();
   return new;
 end;
-$$ language plpgsql;
+$$;
 
 create trigger products_updated_at before update on products
   for each row execute function update_updated_at();
@@ -111,16 +114,19 @@ create trigger orders_updated_at before update on orders
 
 -- ─── TRIGGER — auto-update product rating on new review ──────────────────────
 create or replace function refresh_product_rating()
-returns trigger as $$
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
 begin
-  update products
+  update public.products
   set
-    rating       = (select round(avg(rating)::numeric, 1) from reviews where product_id = new.product_id),
-    review_count = (select count(*) from reviews where product_id = new.product_id)
+    rating       = (select round(avg(rating)::numeric, 1) from public.reviews where product_id = new.product_id),
+    review_count = (select count(*) from public.reviews where product_id = new.product_id)
   where id = new.product_id;
   return new;
 end;
-$$ language plpgsql;
+$$;
 
 create trigger reviews_refresh_rating after insert or update or delete on reviews
   for each row execute function refresh_product_rating();

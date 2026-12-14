@@ -1,9 +1,10 @@
 'use client'
 
-import { useState, useEffect, Suspense } from 'react'
+import { useState, useEffect, useRef, Suspense } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/components/providers/AuthProvider'
+import HCaptcha, { HCAPTCHA_SITE_KEY, type HCaptchaHandle } from '@/components/ui/HCaptcha'
 
 function LoginForm() {
   const { signIn, user } = useAuth()
@@ -15,6 +16,8 @@ function LoginForm() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [captchaToken, setCaptchaToken] = useState('')
+  const captchaRef = useRef<HCaptchaHandle>(null)
 
   useEffect(() => {
     if (user) router.replace(redirect)
@@ -22,9 +25,12 @@ function LoginForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (HCAPTCHA_SITE_KEY && !captchaToken) { setError('Please complete the captcha.'); return }
     setLoading(true)
     setError('')
-    const err = await signIn(email, password)
+    const err = await signIn(email, password, captchaToken || undefined)
+    captchaRef.current?.reset()
+    setCaptchaToken('')
     if (err) { setError(err); setLoading(false); return }
     router.replace(redirect)
   }
@@ -56,6 +62,12 @@ function LoginForm() {
             </Link>
           </div>
 
+          <HCaptcha
+            ref={captchaRef}
+            onVerify={setCaptchaToken}
+            onExpire={() => setCaptchaToken('')}
+            onError={setError}
+          />
           {error && <p className="text-red-400 text-xs font-body">{error}</p>}
           <button type="submit" disabled={loading} className="btn-gold w-full disabled:opacity-50">
             {loading ? 'Signing in…' : 'Sign In'}

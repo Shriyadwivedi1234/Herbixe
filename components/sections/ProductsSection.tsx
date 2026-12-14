@@ -1,9 +1,9 @@
 import Link from 'next/link'
 import ProductCard from '@/components/ui/ProductCard'
-import { PRODUCTS } from '@/lib/products'
+import { Product } from '@/types'
 
-export default function ProductsSection() {
-  const featuredProducts = PRODUCTS.slice(0, 3)
+export default function ProductsSection({ products }: { products: Product[] }) {
+  const featuredProducts = products.slice(0, 3)
 
   return (
     <section
@@ -42,7 +42,7 @@ export default function ProductsSection() {
             className="rounded-2xl overflow-hidden bg-forest/40"
           >
             <ProductCard
-              product={product as any}
+              product={product}
               index={i}
             />
           </div>

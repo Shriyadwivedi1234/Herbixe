@@ -1,11 +1,10 @@
 'use client'
 
 import { useCartStore } from '@/store/cartStore'
-import { PRODUCTS } from '@/lib/products'
+import { Product } from '@/types'
 
-export default function FeaturedProduct() {
+export default function FeaturedProduct({ product }: { product: Product }) {
   const { addItem } = useCartStore()
-  const product = PRODUCTS[0]
 
   return (
     <section className="max-w-[1300px] mx-auto px-6 md:px-14 mb-20 md:mb-32">
@@ -166,13 +165,13 @@ export default function FeaturedProduct() {
               "
               style={{ color: '#c9a84c' }}
             >
-              ₹649
+              ₹{product.price.toLocaleString()}
 
               <span
                 className="text-sm ml-1"
                 style={{ color: '#7f7768' }}
               >
-                / 200g
+                / {product.size}
               </span>
             </div>
 

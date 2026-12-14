@@ -7,15 +7,25 @@ import { IngredientsSection } from '@/components/sections/IngredientsSection'
 import { ProcessSection } from '@/components/sections/IngredientsSection'
 import { TestimonialsSection } from '@/components/sections/IngredientsSection'
 import Link from 'next/link'
+import { getActiveProducts } from '@/lib/catalog'
 
-export default function HomePage() {
+export const revalidate = 300 // CATALOG_REVALIDATE_SECONDS (must be a literal)
+
+// The featured block's copy is written for this product; it hides if the
+// product is inactive or missing.
+const FEATURED_SLUG = 'bhringraj-power-paste'
+
+export default async function HomePage() {
+  const products = await getActiveProducts()
+  const featured = products.find(p => p.slug === FEATURED_SLUG)
+
   return (
     <>
       <HeroSection />
       <MarqueeBand />
       <PhilosophySection />
-      <ProductsSection />
-      <FeaturedProduct />
+      <ProductsSection products={products} />
+      {featured && <FeaturedProduct product={featured} />}
       <IngredientsSection />
       <ProcessSection />
       <TestimonialsSection />
