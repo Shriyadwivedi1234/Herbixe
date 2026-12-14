@@ -88,6 +88,30 @@ Update this file after every meaningful implementation change.
   or reviews, which don't cascade). Both accounts verified in the DB.
   A scripted password login was rejected with "no captcha_token", which
   confirms hCaptcha is enforced by Supabase Auth.
+- 2026-12-15: **Found the live source and rebased onto it.** Production
+  code is on GitHub (`origin` = github.com/Shriyadwivedi1234/Herbixe,
+  `main`). It is the audit baseline plus 23 Sep fixes: forgot/reset
+  password pages, `useRequireAuth` split into `useRequireAuth` (any
+  signed-in user) and `useRequireAdmin` (admin/staff), account sign-out,
+  and `INTERVIEW_ANALYSIS.md`. The two histories had nothing in common, so
+  the audit work was replayed onto `origin/main` as branch
+  `audit/security-fixes` (old branch `fix/audit-security` kept as a
+  backup). GitHub's `api/signup/welcome` upserted `role: 'customer'` into
+  `profiles`, which demotes an admin who calls it; this branch's rewritten
+  route replaces it. `api/signup` (unused) now inserts a `name` column
+  into `profiles`, which has none.
+- 2026-12-15: **Password reset hardened** (on top of GitHub's pages):
+  forgot-password sends an hCaptcha token (Supabase requires one, so the
+  live page fails without it) and no longer says whether the account
+  exists; `/reset-password` only accepts sessions that came from a reset
+  link (`passwordRecovery` in `AuthProvider`, from the `PASSWORD_RECOVERY`
+  event), explains expired/used links from the URL hash, and after the
+  update signs out other devices and goes to `/account`. A
+  `PASSWORD_RECOVERY` event on any page redirects to `/reset-password`.
+  Checked with the admin `generateLink` API: Supabase redirects to
+  `http://localhost:3000/reset-password` with `type=recovery`; the
+  recovery session can update the password and sign out other sessions;
+  a reused link returns `otp_expired`.
 - 2026-12-15: Added hCaptcha to sign in and sign up
   (`components/ui/HCaptcha.tsx`, no npm dependency). The token goes to
   Supabase Auth as `captchaToken`, and Supabase checks it. The widget only
@@ -164,12 +188,11 @@ Later improvements:
 
 ## Open Questions
 
-- **The live Vercel site runs code that isn't in this repo.** The live
-  site has a "forgot password" flow; this repo (baseline commit, no git
-  remote) has none, and no other local copy has it. Where was production
-  deployed from (a GitHub repo, or `vercel` CLI from another folder)? Its
-  source is needed before the next deploy, or deploying this branch would
-  remove forgot-password and any other differences.
+- **Is the production domain's `/reset-password` an allowed redirect
+  URL in Supabase?** Localhost is allowed (verified). If production isn't,
+  Supabase falls back to the Site URL; `AuthProvider` then still redirects
+  to `/reset-password`, but the allow-list entry should exist.
+
 - **Does the live login send a captcha token?** hCaptcha is now enforced
   in Supabase. If the deployed (unknown) code doesn't send `captchaToken`,
   live logins and sign-ups fail until this branch's hCaptcha work is
@@ -179,10 +202,7 @@ Later improvements:
   calls `GET /api/orders?email=` without logging in. Once unit 2 is done,
   how should order tracking work? Options: logged-in only, or order id +
   email (or phone) together.
-- **`useRequireAuth` redirects non-admins to `/`.** Checkout and account
-  pages use it too. Can regular customers currently reach checkout on the
-  live site? It may need splitting into `useRequireAuth` and
-  `useRequireAdmin`.
+- ~~`useRequireAuth` redirects non-admins to `/`.~~ Resolved on GitHub `main` (23 Sep): admin pages use `useRequireAdmin`; `useRequireAuth` only requires sign-in.
 - **Which table is live: `customers` or `profiles`?** Partly answered
   (2026-12-15, live DB): both exist. `profiles` holds `role`, is filled by
   the `handle_new_user()` trigger on `auth.users` at sign-up, and is what

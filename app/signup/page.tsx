@@ -1,9 +1,10 @@
 'use client'
 
-import { useState, useEffect, Suspense } from 'react'
+import { useState, useEffect, useRef, Suspense } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/components/providers/AuthProvider'
+import HCaptcha, { HCAPTCHA_SITE_KEY, type HCaptchaHandle } from '@/components/ui/HCaptcha'
 
 function SignupForm() {
   const { signUp, user } = useAuth()
@@ -17,6 +18,8 @@ function SignupForm() {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [captchaToken, setCaptchaToken] = useState('')
+  const captchaRef = useRef<HCaptchaHandle>(null)
 
   useEffect(() => {
     if (user) router.replace(redirect)
@@ -25,9 +28,12 @@ function SignupForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (password.length < 6) { setError('Password must be at least 6 characters.'); return }
+    if (HCAPTCHA_SITE_KEY && !captchaToken) { setError('Please complete the captcha.'); return }
     setLoading(true)
     setError('')
-    const err = await signUp(email, password, name)
+    const err = await signUp(email, password, name, captchaToken || undefined)
+    captchaRef.current?.reset()
+    setCaptchaToken('')
     if (err) { setError(err); setLoading(false); return }
     setSuccess(true)
     setLoading(false)
@@ -73,6 +79,12 @@ function SignupForm() {
             <label className="form-label">Password</label>
             <input type="password" required minLength={6} value={password} onChange={e => setPassword(e.target.value)} className="form-input" />
           </div>
+          <HCaptcha
+            ref={captchaRef}
+            onVerify={setCaptchaToken}
+            onExpire={() => setCaptchaToken('')}
+            onError={setError}
+          />
           {error && <p className="text-red-400 text-xs font-body">{error}</p>}
           <button type="submit" disabled={loading} className="btn-gold w-full disabled:opacity-50">
             {loading ? 'Creating account…' : 'Create Account'}

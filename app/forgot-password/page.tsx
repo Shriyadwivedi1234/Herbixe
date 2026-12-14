@@ -1,9 +1,10 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/components/providers/AuthProvider'
+import HCaptcha, { HCAPTCHA_SITE_KEY, type HCaptchaHandle } from '@/components/ui/HCaptcha'
 
 export default function ForgotPasswordPage() {
   const { user, loading, resetPassword } = useAuth()
@@ -13,6 +14,8 @@ export default function ForgotPasswordPage() {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [captchaToken, setCaptchaToken] = useState('')
+  const captchaRef = useRef<HCaptchaHandle>(null)
 
   useEffect(() => {
     if (!loading && user) router.replace('/')
@@ -20,9 +23,12 @@ export default function ForgotPasswordPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (HCAPTCHA_SITE_KEY && !captchaToken) { setError('Please complete the captcha.'); return }
     setSubmitting(true)
     setError('')
-    const err = await resetPassword(email)
+    const err = await resetPassword(email.trim(), captchaToken || undefined)
+    captchaRef.current?.reset()
+    setCaptchaToken('')
     if (err) { setError(err); setSubmitting(false); return }
     setSuccess(true)
     setSubmitting(false)
@@ -35,7 +41,8 @@ export default function ForgotPasswordPage() {
           <div className="text-5xl mb-6">🌿</div>
           <h1 className="font-display text-3xl font-light mb-4 text-cream">Check your email</h1>
           <p className="text-mist/60 text-sm font-body leading-relaxed mb-8">
-            We sent a password reset link to <span className="text-gold">{email}</span>.
+            If an account exists for <span className="text-gold">{email.trim()}</span>, we&apos;ve sent
+            a link to reset your password. It can take a minute to arrive; check your spam folder too.
           </p>
           <Link href="/login" className="btn-gold">
             Back to Sign In
@@ -60,8 +67,14 @@ export default function ForgotPasswordPage() {
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
             <label className="form-label">Email</label>
-            <input type="email" required value={email} onChange={e => setEmail(e.target.value)} className="form-input" />
+            <input type="email" required autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} className="form-input" />
           </div>
+          <HCaptcha
+            ref={captchaRef}
+            onVerify={setCaptchaToken}
+            onExpire={() => setCaptchaToken('')}
+            onError={setError}
+          />
           {error && <p className="text-red-400 text-xs font-body">{error}</p>}
           <button type="submit" disabled={submitting} className="btn-gold w-full disabled:opacity-50">
             {submitting ? 'Sending link…' : 'Send Reset Link'}
