@@ -78,6 +78,16 @@ Update this file after every meaningful implementation change.
   inactive products via the service role). `lib/products.ts` deleted.
   Checked with `next build` (10 product pages from the DB) and
   `next start` (pages and `/api/products` return DB data).
+- 2026-12-15: **Test accounts.** `npm run test-users` (`scripts/test-users.mjs`)
+  creates or resets `test-customer@herbixe.test` (role customer) and
+  `test-admin@herbixe.test` (role admin) on the project in `.env.local`
+  (currently the live one), with confirmed emails and `customers` rows (so
+  no welcome email). Passwords are generated into `.env.local` only
+  (git-ignored) and never printed; `.env.example` has empty placeholders.
+  `npm run test-users -- --delete` removes them (fails if they have orders
+  or reviews, which don't cascade). Both accounts verified in the DB.
+  A scripted password login was rejected with "no captcha_token", which
+  confirms hCaptcha is enforced by Supabase Auth.
 - 2026-12-15: Added hCaptcha to sign in and sign up
   (`components/ui/HCaptcha.tsx`, no npm dependency). The token goes to
   Supabase Auth as `captchaToken`, and Supabase checks it. The widget only
@@ -153,6 +163,17 @@ Later improvements:
   (unit 5).
 
 ## Open Questions
+
+- **The live Vercel site runs code that isn't in this repo.** The live
+  site has a "forgot password" flow; this repo (baseline commit, no git
+  remote) has none, and no other local copy has it. Where was production
+  deployed from (a GitHub repo, or `vercel` CLI from another folder)? Its
+  source is needed before the next deploy, or deploying this branch would
+  remove forgot-password and any other differences.
+- **Does the live login send a captcha token?** hCaptcha is now enforced
+  in Supabase. If the deployed (unknown) code doesn't send `captchaToken`,
+  live logins and sign-ups fail until this branch's hCaptcha work is
+  deployed. Check by logging in on the live site.
 
 - **Track-order page depends on the insecure route.** `app/track-order/page.tsx`
   calls `GET /api/orders?email=` without logging in. Once unit 2 is done,
