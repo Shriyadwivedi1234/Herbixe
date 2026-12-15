@@ -42,8 +42,8 @@ older Vite/React version is retired and must not be used as a reference.
 7. Shopper lands on `/checkout/success`.
 8. Admin sees the order in `/admin/orders`, creates a Shiprocket shipment
    and updates the status. Shipping and delivery emails are sent.
-9. Shopper tracks the order on `/track-order` or sees order history in
-   `/account`.
+9. Shopper tracks the order on `/track-order` (signed-in only, shows
+   their own orders) or sees order history in `/account`.
 
 ## Features
 

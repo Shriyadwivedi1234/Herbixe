@@ -4,7 +4,7 @@ Update this file after every meaningful implementation change.
 Read top to bottom: status → watch-outs → what to do next (in order) →
 decisions needed → what's done → reference.
 
-_Last updated: 2026-12-15 (end of session 1)._
+_Last updated: 2026-12-15 (session 2: unit 2 on branch `fix/orders-route`)._
 
 ---
 
@@ -18,23 +18,24 @@ _Last updated: 2026-12-15 (end of session 1)._
 | Last deploy | GitHub PR #1 `audit/security-fixes`, merged 2026-12-15 |
 | Database | Supabase project `aezooajzcetycvzshfoe` (Singapore), the only DB, i.e. production |
 | Server region | Vercel functions in Singapore (`sin1`), next to the DB |
-| Security units done | 1 (server pricing), 3 (welcome route), 6 (signature check) |
-| Security units left | **2 (orders route, live leak)**, 4 (payment webhook) |
-| Local git | `main` tracks `origin/main`; 2 docs-only commits not pushed yet (`git push`) |
+| Security units done | 1 (server pricing), 3 (welcome route), 6 (signature check); 2 (orders route) built, **live only after the PR is merged** |
+| Security units left | 4 (payment webhook) |
+| Local git | Branch `fix/orders-route` (unit 2), to push and open as a PR |
 
 ---
 
 ## 2. ⚠️ Watch out (read before doing anything)
 
-1. **Customer order data is still exposed on the live site.**
-   `GET /api/orders?email=<anyone>` returns that person's orders (name,
-   phone, address) with no login. Verified live 2026-12-15 (HTTP 200).
-   `POST /api/orders` also inserts orders without auth. → **Unit 2, first
-   thing next session.** Needs the track-order decision (section 4).
+1. **Customer order data stays exposed until unit 2 is merged.**
+   On live, `GET /api/orders?email=<anyone>` still returns that person's
+   orders (name, phone, address) with no login, and `POST /api/orders`
+   inserts orders without auth. The fix is on branch `fix/orders-route`
+   (section 5). After merging, check that the live call returns 401.
 2. **`.env.local` uses LIVE Razorpay keys** (`rzp_live_…`). Checkout on
-   localhost charges real cards. Before testing payments locally, switch
-   `.env.local` to Razorpay test keys (`rzp_test_…`). Keep live keys
-   only in Vercel.
+   localhost charges real cards. The owner knows this and has already
+   tested checkout, including one real payment (2026-12-15). Refund test
+   payments in the Razorpay dashboard. For repeated local testing,
+   `rzp_test_…` keys in `.env.local` avoid real charges.
 3. **Auth emails may not reach real customers.** Supabase's built-in email
    sender only delivers to the Supabase team's own addresses, a few per
    hour. Sign-up confirmation and password-reset emails worked for the
@@ -76,18 +77,12 @@ are kept stable (1, 3 and 6 are done; see section 5).
 
 ### P0: Urgent (live and exploitable)
 
-**Unit 2. Lock down `app/api/orders/route.ts`** ← next
-- `GET`: remove `?email=` lookup by anyone. Depends on the track-order
-  decision (section 4):
-  - Option 1 (logged in only): require `getRequestUser`, return only
-    `orders.user_id = user.id`.
-  - Option 2 (guest tracking): order number + email must both match,
-    return only status/tracking (no address or phone), rate-limit it.
-- `POST`: make admin-only (`getAdminUserId`) or delete it (checkout
-  creates orders through `/api/razorpay/create`, not this route).
-- Update `app/track-order/page.tsx` to match.
-- Check: the live call above must return 401/404, and the customer's
-  own orders must still show on `/account` and track-order.
+**Unit 2. Lock down `app/api/orders/route.ts`**: built, waiting for
+merge (see section 5). After the Vercel deploy, check live:
+- `curl -s -o /dev/null -w "%{http_code}" "https://y-herbixe.vercel.app/api/orders?email=x@y.com"`
+  prints `401`.
+- Signed in with the owner's account, `/track-order` and `/account`
+  both list the owner's orders.
 
 ### P1: Required (correct payments, reliable data, working emails)
 
@@ -173,10 +168,12 @@ are kept stable (1, 3 and 6 are done; see section 5).
 
 ## 4. Decisions needed from the owner
 
-1. **Track-order (blocks unit 2):** logged-in customers only, or order
-   number + email for guests?
+1. ~~Track-order~~ **Decided 2026-12-15: signed-in customers only.**
 2. **`customers` vs `profiles` (unit 5):** keep both or merge into one?
-3. **`/api/orders` POST (unit 2):** delete it, or keep it admin-only?
+3. ~~`/api/orders` POST~~ **Deleted in unit 2** (no caller; a raw insert
+   would bypass server pricing). Restore from git if an admin "manual
+   order" feature is ever wanted, built with validation and server
+   pricing.
 4. **`/api/products`:** no page uses it any more (pages read the DB
    directly). Keep it as a public read-only API, or delete it?
 5. **User deletion vs order history (unit 5):** when a user is deleted,
@@ -185,6 +182,23 @@ are kept stable (1, 3 and 6 are done; see section 5).
 ---
 
 ## 5. Completed
+
+### Session 2: 2026-12-15 (unit 2)
+
+- **Unit 2, orders route** (branch `fix/orders-route`, not merged yet).
+  - `GET /api/orders` requires a signed-in user (`getRequestUser`, 401
+    otherwise), returns only `orders.user_id = user.id`, and selects only
+    tracking fields (id, status, total, items, dates, Shiprocket ids).
+    No customer snapshot (name, phone, address) and no payment ids. The
+    `?email=` lookup is gone.
+  - `POST /api/orders` deleted (returns 405). Orders are created only by
+    `/api/razorpay/create`.
+  - `/track-order` sends logged-out visitors to login (returns there
+    afterwards), then lists the user's orders automatically; no email
+    form. Removed `any` types on the page.
+  - Checked locally against a production build (`next start`): no token
+    → 401, bad token → 401, POST → 405, test customer → 200 with only
+    their own orders (0) and no customer fields. `npm run build` passes.
 
 ### Session 1: 2026-12-15 (security audit, first fixes, deploy)
 
@@ -253,6 +267,9 @@ are kept stable (1, 3 and 6 are done; see section 5).
 
 ## 6. Architecture decisions
 
+- 2026-12-15: **Order tracking is for signed-in customers only.** No
+  guest lookup by email or order number. Revisit if guest checkout
+  (P3) is built.
 - 2026-12-15: **Vercel functions run in Singapore (`sin1`)**, next to the
   Supabase project, set in the Vercel dashboard (no `vercel.json`). A
   Mumbai move needs a new Supabase project (no in-place region change).
@@ -318,5 +335,7 @@ Unit 4 adds `RAZORPAY_WEBHOOK_SECRET`.
   `util.parseEnv`.
 
 **Starting the next session**
-1. `git pull` on `main`, then `git switch -c fix/orders-route`.
-2. Answer decision 1 (track-order), then do unit 2.
+1. If unit 2 isn't merged yet: push `fix/orders-route`, open the PR,
+   merge, then run the live checks under unit 2 in section 3.
+2. `git switch main && git pull`, then `git switch -c fix/razorpay-webhook`
+   for unit 4.
