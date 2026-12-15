@@ -1,35 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase'
+import { getRequestUser } from '@/lib/getRequestUser'
 
-// GET /api/orders?email=user@email.com
+export const dynamic = 'force-dynamic'
+
+// Fields the track-order page needs. No customer snapshot (name, phone,
+// address) and no payment ids.
+const TRACKING_FIELDS =
+  'id, status, total, items, created_at, shiprocket_order_id, tracking_id, shipped_at, delivered_at'
+
+// GET /api/orders: the signed-in user's own orders, newest first.
 export async function GET(req: NextRequest) {
-  try {
-    const email = req.nextUrl.searchParams.get('email')
-    if (!email) return NextResponse.json({ error: 'Email required' }, { status: 400 })
+  const user = await getRequestUser(req)
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-    const db = supabaseAdmin()
-    const { data, error } = await db
+  try {
+    const { data, error } = await supabaseAdmin()
       .from('orders')
-      .select('*')
-      .eq('customer->>email', email)
+      .select(TRACKING_FIELDS)
+      .eq('user_id', user.id)
       .order('created_at', { ascending: false })
 
     if (error) throw error
-    return NextResponse.json({ data })
+    return NextResponse.json({ data: data ?? [] })
   } catch (err) {
+    console.error('Orders fetch error:', err)
     return NextResponse.json({ error: 'Failed to fetch orders' }, { status: 500 })
-  }
-}
-
-// POST /api/orders — manual order creation (admin)
-export async function POST(req: NextRequest) {
-  try {
-    const body = await req.json()
-    const db   = supabaseAdmin()
-    const { data, error } = await db.from('orders').insert(body).select().single()
-    if (error) throw error
-    return NextResponse.json({ data }, { status: 201 })
-  } catch (err) {
-    return NextResponse.json({ error: 'Failed to create order' }, { status: 500 })
   }
 }

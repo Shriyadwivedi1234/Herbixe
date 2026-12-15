@@ -24,7 +24,11 @@
   only place that may use `supabaseAdmin()` (service role), Razorpay
   secrets, Resend or Shiprocket credentials.
   - `api/razorpay/{create,verify}` — payment
-  - `api/orders`, `api/account`, `api/account/addresses` — customer data
+  - `api/orders` — GET only, signed-in only: the user's own orders,
+    tracking fields only (no address, phone or payment ids). Used by
+    `/track-order`. There is no order-creating route outside
+    `api/razorpay/create`.
+  - `api/account`, `api/account/addresses` — customer data
   - `api/admin/{orders,orders/[id],stats}` — admin only, through
     `getAdminUserId`
   - `api/shiprocket/{create,track}` — fulfilment
